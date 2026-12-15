@@ -5,6 +5,8 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { transformJSX } from "./jsx-transform.mjs";
 import { buildBundle } from "./bundler.mjs";
+import { computeNormalMatrix3 } from "../src/vendor/mini-three.js";
+import { Matrix4, Vector3, Euler, Quaternion } from "../src/vendor/three-math.js";
 
 const require = createRequire(import.meta.url);
 const babel = require("/opt/nvm/versions/node/v22.23.5/lib/node_modules/jest/node_modules/@babel/core");
@@ -46,6 +48,14 @@ for (const file of srcFiles) {
   console.log(`  OK  ${path.relative(ROOT, file)}`);
 }
 
+const miniThreeSrc = fs.readFileSync(path.join(SRC_DIR, "vendor", "mini-three.js"), "utf8");
+assert(miniThreeSrc.includes("precision highp float;"), "mini-three.js vertex shaders must use precision highp float");
+assert(
+  miniThreeSrc.includes("#ifdef GL_FRAGMENT_PRECISION_HIGH"),
+  "mini-three.js fragment shaders must guard with #ifdef GL_FRAGMENT_PRECISION_HIGH"
+);
+console.log("  OK  mini-three.js shader precision guards verified");
+
 console.log("[2/4] Building single-file inline bundle & verifying zero external CDNs...");
 const bundle = buildBundle(ROOT);
 babel.parseSync(bundle, {
@@ -68,6 +78,22 @@ for (const host of FORBIDDEN_EXTERNAL_HOSTS) {
   assert(!bundle.includes(host), `Bundle must not reference external host: ${host}`);
 }
 console.log("  OK  Bundle contains zero external CDN or font URLs");
+
+const rotY90 = new Matrix4().compose(
+  new Vector3(),
+  new Quaternion().setFromEuler(new Euler(0, Math.PI / 2, 0)),
+  new Vector3(1, 1, 1)
+);
+const normMat9 = computeNormalMatrix3(rotY90, new Float32Array(9));
+const re = rotY90.elements;
+const expectedNorm9 = [re[0], re[1], re[2], re[4], re[5], re[6], re[8], re[9], re[10]];
+for (let i = 0; i < 9; i++) {
+  assert(
+    Math.abs(normMat9[i] - expectedNorm9[i]) < 1e-5,
+    `90deg Y rotation normal matrix mismatch at [${i}]: got ${normMat9[i]}, expected ${expectedNorm9[i]}`
+  );
+}
+console.log("  OK  computeNormalMatrix3(Ry(90deg)) matches inverse-transpose rotation matrix");
 
 console.log("[3/4] Running bundled mini-react + mini-three Title -> Lobby -> Play WebGL flow in Node VM...");
 
@@ -726,9 +752,11 @@ console.log("[4/4] Verifying live HTTP preview server on http://127.0.0.1:5173 .
 function fetchRaw(urlPath) {
   return new Promise((resolve, reject) => {
     const req = http.get({ host: "127.0.0.1", port: 5173, path: urlPath, timeout: 12000 }, (res) => {
-      let data = "";
-      res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () =>
+        resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") })
+      );
     });
     req.on("error", reject);
     req.on("timeout", () => {
@@ -746,6 +774,14 @@ for (const host of FORBIDDEN_EXTERNAL_HOSTS) {
   assert(!indexRes.body.includes(host), `GET / HTML still references external host: ${host}`);
 }
 console.log(`  OK  GET / (${indexRes.body.length} bytes, zero external CDN/font URLs)`);
+
+const tCache0 = Date.now();
+const cachedIndexRes = await fetchRaw("/");
+const cachedMs = Date.now() - tCache0;
+assert(cachedIndexRes.status === 200, `Cached GET / returned ${cachedIndexRes.status}`);
+assert(cachedIndexRes.body.length === indexRes.body.length, "Cached GET / length mismatch");
+assert(cachedMs < 1000, `Expected cached GET / in < 1000ms, took ${cachedMs}ms`);
+console.log(`  OK  Cached GET / (${cachedMs}ms < 1000ms)`);
 
 const bundleRes = await fetchRaw("/app.bundle.js");
 assert(bundleRes.status === 200, `GET /app.bundle.js returned ${bundleRes.status}`);

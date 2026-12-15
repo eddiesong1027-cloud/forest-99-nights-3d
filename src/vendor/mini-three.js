@@ -449,7 +449,7 @@ export class Raycaster {
 const MAX_POINT_LIGHTS = 10;
 
 const MESH_VS = `
-precision mediump float;
+precision highp float;
 attribute vec3 aPos;
 attribute vec3 aNorm;
 attribute vec2 aUv;
@@ -476,7 +476,11 @@ void main() {
 `;
 
 const MESH_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 
 varying vec3 vWorldPos;
 varying vec3 vWorldNorm;
@@ -537,9 +541,10 @@ void main() {
       float d = length(toL);
       float maxD = uPointDist[i];
       if (maxD <= 0.0 || d < maxD) {
+        float clampedD = min(d, 200.0);
         float atten = maxD > 0.0
           ? pow(clamp(1.0 - d / maxD, 0.0, 1.0), max(0.01, uPointDecay[i]))
-          : (1.0 / (1.0 + 0.06 * d * d));
+          : (1.0 / (1.0 + 0.06 * clampedD * clampedD));
         vec3 L = toL / max(d, 0.0001);
         float ndl = max(dot(N, L), 0.0);
         lit += base * uPointColor[i] * ndl * atten;
@@ -557,7 +562,7 @@ void main() {
 `;
 
 const SPRITE_VS = `
-precision mediump float;
+precision highp float;
 attribute vec2 aCorner;
 attribute vec2 aUv;
 
@@ -577,7 +582,11 @@ void main() {
 `;
 
 const SPRITE_FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec2 vUv;
 uniform vec3 uColor;
 uniform float uOpacity;
@@ -621,7 +630,7 @@ function createProgram(gl, vsSrc, fsSrc) {
   return p;
 }
 
-function computeNormalMatrix3(m, out9) {
+export function computeNormalMatrix3(m, out9) {
   const e = m.elements;
   const a00 = e[0], a01 = e[1], a02 = e[2];
   const a10 = e[4], a11 = e[5], a12 = e[6];
@@ -637,15 +646,15 @@ function computeNormalMatrix3(m, out9) {
     return out9;
   }
   det = 1 / det;
-  // Column-major 3x3 inverse-transpose of upper-left 3x3
+  // Column-major 3x3 inverse-transpose of upper-left 3x3: cofactor(A) / det
   out9[0] = b01 * det;
-  out9[1] = (-a22 * a01 + a02 * a21) * det;
-  out9[2] = (a12 * a01 - a02 * a11) * det;
-  out9[3] = b11 * det;
+  out9[1] = b11 * det;
+  out9[2] = b21 * det;
+  out9[3] = (-a22 * a01 + a02 * a21) * det;
   out9[4] = (a22 * a00 - a02 * a20) * det;
-  out9[5] = (-a12 * a00 + a02 * a10) * det;
-  out9[6] = b21 * det;
-  out9[7] = (-a21 * a00 + a01 * a20) * det;
+  out9[5] = (-a21 * a00 + a01 * a20) * det;
+  out9[6] = (a12 * a01 - a02 * a11) * det;
+  out9[7] = (-a12 * a00 + a02 * a10) * det;
   out9[8] = (a11 * a00 - a01 * a10) * det;
   return out9;
 }
@@ -829,6 +838,17 @@ export class WebGLRenderer {
       tex.needsUpdate = false;
     }
   }
+  _disableMeshAttribs() {
+    const gl = this.gl;
+    if (this._mLoc.aPos >= 0) gl.disableVertexAttribArray(this._mLoc.aPos);
+    if (this._mLoc.aNorm >= 0) gl.disableVertexAttribArray(this._mLoc.aNorm);
+    if (this._mLoc.aUv >= 0) gl.disableVertexAttribArray(this._mLoc.aUv);
+  }
+  _disableSpriteAttribs() {
+    const gl = this.gl;
+    if (this._sLoc.aCorner >= 0) gl.disableVertexAttribArray(this._sLoc.aCorner);
+    if (this._sLoc.aUv >= 0) gl.disableVertexAttribArray(this._sLoc.aUv);
+  }
   render(scene, camera) {
     const gl = this.gl;
     scene.updateMatrixWorld(true);
@@ -991,17 +1011,23 @@ export class WebGLRenderer {
         gl.uniform1f(loc.uHasMap, 0);
       }
 
-      gl.bindBuffer(gl.ARRAY_BUFFER, g.posBuf);
-      gl.enableVertexAttribArray(loc.aPos);
-      gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+      if (loc.aPos >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, g.posBuf);
+        gl.enableVertexAttribArray(loc.aPos);
+        gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+      }
 
-      gl.bindBuffer(gl.ARRAY_BUFFER, g.normBuf);
-      gl.enableVertexAttribArray(loc.aNorm);
-      gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+      if (loc.aNorm >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, g.normBuf);
+        gl.enableVertexAttribArray(loc.aNorm);
+        gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+      }
 
-      gl.bindBuffer(gl.ARRAY_BUFFER, g.uvBuf);
-      gl.enableVertexAttribArray(loc.aUv);
-      gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+      if (loc.aUv >= 0) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, g.uvBuf);
+        gl.enableVertexAttribArray(loc.aUv);
+        gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+      }
 
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.idxBuf);
       gl.drawElements(gl.TRIANGLES, g.idxCount, g.idxType, 0);
@@ -1012,31 +1038,37 @@ export class WebGLRenderer {
       drawMesh(opaque[i]);
     }
 
+    let currentProg = "mesh";
     if (transparent.length > 0) {
       transparent.sort((a, b) => a.renderOrder - b.renderOrder || b.distSq - a.distSq);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-      let currentProg = "mesh";
       for (let i = 0; i < transparent.length; i++) {
         const item = transparent[i];
         if (item.kind === "mesh") {
           if (currentProg !== "mesh") {
+            this._disableSpriteAttribs();
             gl.useProgram(this._meshProg);
             currentProg = "mesh";
           }
           drawMesh(item.obj);
         } else {
           if (currentProg !== "sprite") {
+            this._disableMeshAttribs();
             gl.useProgram(this._spriteProg);
             currentProg = "sprite";
             gl.uniformMatrix4fv(this._sLoc.uView, false, camera.matrixWorldInverse.elements);
             gl.uniformMatrix4fv(this._sLoc.uProj, false, camera.projectionMatrix.elements);
             gl.bindBuffer(gl.ARRAY_BUFFER, this._spriteVbo);
-            gl.enableVertexAttribArray(this._sLoc.aCorner);
-            gl.vertexAttribPointer(this._sLoc.aCorner, 2, gl.FLOAT, false, 16, 0);
-            gl.enableVertexAttribArray(this._sLoc.aUv);
-            gl.vertexAttribPointer(this._sLoc.aUv, 2, gl.FLOAT, false, 16, 8);
+            if (this._sLoc.aCorner >= 0) {
+              gl.enableVertexAttribArray(this._sLoc.aCorner);
+              gl.vertexAttribPointer(this._sLoc.aCorner, 2, gl.FLOAT, false, 16, 0);
+            }
+            if (this._sLoc.aUv >= 0) {
+              gl.enableVertexAttribArray(this._sLoc.aUv);
+              gl.vertexAttribPointer(this._sLoc.aUv, 2, gl.FLOAT, false, 16, 8);
+            }
           }
           const sp = item.obj;
           const mat = sp.material;
@@ -1065,6 +1097,9 @@ export class WebGLRenderer {
       }
       gl.disable(gl.BLEND);
     }
+
+    if (currentProg === "sprite") this._disableSpriteAttribs();
+    else this._disableMeshAttribs();
 
     gl.depthMask(true);
     gl.enable(gl.DEPTH_TEST);

@@ -22,6 +22,48 @@ const MIME = {
 };
 
 const cache = new Map();
+let bundleCache = null;
+
+function collectCacheFiles(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectCacheFiles(full, out);
+    } else if (entry.isFile()) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function getBundleCacheKey() {
+  const files = [
+    path.join(ROOT, "index.html"),
+    path.join(ROOT, "scripts", "bundler.mjs"),
+    path.join(ROOT, "scripts", "jsx-transform.mjs"),
+    ...collectCacheFiles(path.join(ROOT, "src")),
+  ];
+  return files
+    .map((filePath) => {
+      const rel = path.relative(ROOT, filePath);
+      const stat = fs.statSync(filePath);
+      return `${rel}:${stat.mtimeMs}`;
+    })
+    .join("|");
+}
+
+function getCachedBundle() {
+  const key = getBundleCacheKey();
+  if (bundleCache && bundleCache.key === key) {
+    return bundleCache;
+  }
+  const htmlTpl = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const bundle = buildBundle(ROOT);
+  const inlineTag = `<script>\n${escapeInlineScript(bundle)}\n</script>`;
+  const html = htmlTpl.replace("<!--INLINE_APP_BUNDLE-->", () => inlineTag);
+  bundleCache = { key, bundle, html };
+  return bundleCache;
+}
 
 function compileJsxFile(filePath) {
   const stat = fs.statSync(filePath);
@@ -45,11 +87,7 @@ const server = http.createServer((req, res) => {
     }
 
     if (urlPath === "/" || urlPath === "/index.html") {
-      const htmlPath = path.join(ROOT, "index.html");
-      const htmlTpl = fs.readFileSync(htmlPath, "utf8");
-      const bundle = buildBundle(ROOT);
-      const inlineTag = `<script>\n${escapeInlineScript(bundle)}\n</script>`;
-      const html = htmlTpl.replace("<!--INLINE_APP_BUNDLE-->", () => inlineTag);
+      const { html } = getCachedBundle();
       console.log(`[200] ${urlPath} (inline bundle, ${html.length} bytes)`);
       res.writeHead(200, { "Content-Type": MIME[".html"], "Cache-Control": "no-store" });
       res.end(html);
@@ -57,7 +95,7 @@ const server = http.createServer((req, res) => {
     }
 
     if (urlPath === "/app.bundle.js") {
-      const bundle = buildBundle(ROOT);
+      const { bundle } = getCachedBundle();
       console.log(`[200] /app.bundle.js (${bundle.length} bytes)`);
       res.writeHead(200, { "Content-Type": MIME[".js"], "Cache-Control": "no-store" });
       res.end(bundle);
@@ -100,6 +138,10 @@ const server = http.createServer((req, res) => {
     res.end(`Server Error: ${err.message}\n${err.stack || ""}`);
   }
 });
+
+const prewarmStart = Date.now();
+getCachedBundle();
+console.log(`Pre-warmed inline bundle cache in ${Date.now() - prewarmStart}ms`);
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Forest 99 Nights 3D preview server running at http://localhost:${PORT}`);
