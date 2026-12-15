@@ -93,6 +93,8 @@ function jsxToReactPlugin({ types: t }) {
         out.push(convertFragment(child));
       } else if (t.isJSXSpreadChild(child)) {
         out.push(t.spreadElement(child.expression));
+      } else if (t.isExpression(child)) {
+        out.push(child);
       }
     }
     return out;

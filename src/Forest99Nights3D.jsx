@@ -1,493 +1,125 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { Heart, Brain, TreePine, Apple, Moon, Sun, Skull, Sword, Drumstick, Shield, Backpack, Droplet } from "lucide-react";
-
-/* ---------------- 常數 ---------------- */
-
-const TOTAL_NIGHTS = 99;
-const SAVE_KEY = "forest99-save-v1";
-
-async function storageGet(key) {
-  if (typeof window !== "undefined" && window.storage && typeof window.storage.get === "function") {
-    const res = await window.storage.get(key, false);
-    return res ? res.value : null;
-  }
-  try {
-    return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
-  } catch {
-    return null;
-  }
-}
-
-async function storageSet(key, value) {
-  if (typeof window !== "undefined" && window.storage && typeof window.storage.set === "function") {
-    await window.storage.set(key, value, false);
-    return;
-  }
-  try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
-  } catch {
-    /* ignore quota/private-mode errors */
-  }
-}
-
-async function storageDelete(key) {
-  if (typeof window !== "undefined" && window.storage && typeof window.storage.delete === "function") {
-    await window.storage.delete(key, false);
-    return;
-  }
-  try {
-    if (typeof localStorage !== "undefined") localStorage.removeItem(key);
-  } catch {
-    /* ignore */
-  }
-}
-const DAY_SECONDS = 55;
-const NIGHT_SECONDS = 35;
-const BOUNDARY_R = 85;
-const CLEARING_R = 6;
-const CLEARING_BIOME_R = 55; // 中間草地生物群系的半徑，佔地圖大部分面積，其他群系只在外圍一圈
-const MOVE_SPEED = 6.5;
-const SPRINT_MULT = 1.7;
-const SPRINT_FOOD_COST = 6; // 每秒消耗的食物
-const CROUCH_SPEED_MULT = 0.5;
-const STAND_EYE_Y = 1.65;
-const CROUCH_EYE_Y = 1.15;
-const JUMP_VELOCITY = 6.5;
-const GRAVITY = 18;
-const INTERACT_RANGE = 3.3;
-const NIGHT_WOOD_COST = 6;
-const FUEL_DRAIN_RATE = 100 / 80; // 約 80 秒燒完一整條燃料
-const FIRE_SAFE_RADIUS = 9; // 燃料足夠時，狼王無法靠近的安全範圍
-const SMASH_LAUNCH_V = 17; // 重錘把玩家彈上天的初速（約彈到 8 格高）
-const SMASH_PER_UNIT = 4; // 重錘：每高 1 格，砸下去多 4 點傷害
-const FLY_SPEED = 6; // 隱身觀看模式：按跳飛起來、按蹲降下來的速度
-const THIRST_DRAIN_RATE = 100 / 150; // 約 150 秒口渴度會見底，需要去池塘喝水
-const COLD_GRACE = 12; // 在雪地待超過這麼多秒，警示條才會出現
-const COLD_DANGER = 15; // 警示條出現後，再撐這麼多秒沒離開雪地就會開始失溫扣血
-const NIGHT_FOOD_COST = 3;
-const TREE_COUNT = 160;
-const NODE_COUNT_EACH = 11;
-const RESPAWN_SECONDS = 24;
-const JOY_RADIUS = 46;
-
-const WEAPONS = {
-  fists: { key: "fists", name: "徒手", nameEn: "Fists", dmg: 1, range: 2.2 },
-  stick: { key: "stick", name: "木棍", nameEn: "Stick", dmg: 2, range: 3 },
-  spear: { key: "spear", name: "長矛", nameEn: "Spear", dmg: 3.2, range: 3.7 },
-  torch: { key: "torch", name: "火把", nameEn: "Torch", dmg: 2.2, range: 3, repel: true },
-  diamondsword: { key: "diamondsword", name: "鑽石劍", nameEn: "Diamond Sword", dmg: 6, range: 4.2 },
-  energygun: { key: "energygun", name: "高能槍", nameEn: "Energy Gun", dmg: 4.5, range: 22, gun: true },
-  goodaxe: { key: "goodaxe", name: "優質斧頭", nameEn: "Fine Axe", dmg: 4.2, range: 3.6, axe: true },
-  mace: { key: "mace", name: "狼牙棒", nameEn: "Mace", dmg: 99, range: 3.5 },
-  poisonspear: { key: "poisonspear", name: "毒長矛", nameEn: "Poison Spear", dmg: 3.5, range: 3.8, poison: true },
-  alienpistol: { key: "alienpistol", name: "外星高能手槍", nameEn: "Alien Blaster", dmg: 4.5, range: 20, gun: true },
-  shield: { key: "shield", name: "盾牌", nameEn: "Shield", dmg: 0, range: 0, block: true },
-  soup: { key: "soup", name: "熱湯", nameEn: "Hot Soup", dmg: 0, range: 0, drink: true },
-  meat: { key: "meat", name: "生肉", nameEn: "Raw Meat", dmg: 0, range: 0, throwable: true },
-  roastedmeat: { key: "roastedmeat", name: "烤肉", nameEn: "Roasted Meat", dmg: 0, range: 0, eat: true },
-  ribs: { key: "ribs", name: "長毛象肋排", nameEn: "Mammoth Ribs", dmg: 0, range: 0, eatRibs: true },
-  fishingrod: { key: "fishingrod", name: "釣魚竿", nameEn: "Fishing Rod", dmg: 0, range: 0, fish: true },
-  woodpickaxe: { key: "woodpickaxe", name: "木製十字鎬", nameEn: "Wooden Pickaxe", dmg: 1.5, range: 3, mine: true },
-  stonepickaxe: { key: "stonepickaxe", name: "石製十字鎬", nameEn: "Stone Pickaxe", dmg: 2.5, range: 3.2, mine: true },
-  infernospear: { key: "infernospear", name: "煉獄長矛", nameEn: "Inferno Spear", dmg: 7, range: 4.2, dash: true },
-  heavymace: { key: "heavymace", name: "重錘", nameEn: "Heavy Mace", dmg: 8, range: 3.6, smash: true },
-  goldsword: { key: "goldsword", name: "黃金劍", nameEn: "Gold Sword", dmg: 5.2, range: 4 },
-};
-
-const ARMOR_SLOTS = ["helmet", "chest", "legs", "hands", "warmth"];
-const SLOT_LABELS = { helmet: "頭盔", chest: "胸甲", legs: "護腿", hands: "手套", warmth: "保暖" };
-const SLOT_LABELS_EN = { helmet: "Helmet", chest: "Chest", legs: "Legs", hands: "Hands", warmth: "Warmth" };
-
-const ARMORS = {
-  diamondhelmet: { key: "diamondhelmet", slot: "helmet", name: "鑽石頭盔", nameEn: "Diamond Helmet", reduce: 0.12 },
-  diamondchest: { key: "diamondchest", slot: "chest", name: "鑽石胸甲", nameEn: "Diamond Chestplate", reduce: 0.22 },
-  diamondlegs: { key: "diamondlegs", slot: "legs", name: "鑽石護腿", nameEn: "Diamond Leggings", reduce: 0.16 },
-  furcloak: { key: "furcloak", slot: "warmth", name: "毛皮斗篷", nameEn: "Fur Cloak", reduce: 0.05, warmth: 0.6 },
-  polarhat: { key: "polarhat", slot: "helmet", name: "北極熊頭套", nameEn: "Polar Bear Hat", reduce: 0.08, warmth: 0.3 },
-  polargloves: { key: "polargloves", slot: "hands", name: "北極熊手套", nameEn: "Polar Bear Gloves", reduce: 0.05, warmth: 0.35 },
-  thornchest: { key: "thornchest", slot: "chest", name: "荊棘胸甲", nameEn: "Thorn Chestplate", reduce: 0.18 },
-  hellhelmet: { key: "hellhelmet", slot: "helmet", name: "地獄頭盔", nameEn: "Hell Helmet", reduce: 0.15 },
-  advthornchest: { key: "advthornchest", slot: "chest", name: "進階荊棘胸甲", nameEn: "Advanced Thorn Chestplate", reduce: 0.3 },
-  infernohelmet: { key: "infernohelmet", slot: "helmet", name: "煉獄頭盔", nameEn: "Inferno Helmet", reduce: 0.22 },
-  poisonthorn: { key: "poisonthorn", slot: "chest", name: "毒荊棘胸甲", nameEn: "Poison Thorn Chestplate", reduce: 0.2 },
-  goldhelmet: { key: "goldhelmet", slot: "helmet", name: "黃金頭盔", nameEn: "Gold Helmet", reduce: 0.1 },
-  goldchest: { key: "goldchest", slot: "chest", name: "黃金胸甲", nameEn: "Gold Chestplate", reduce: 0.18 },
-  goldlegs: { key: "goldlegs", slot: "legs", name: "黃金護腿", nameEn: "Gold Leggings", reduce: 0.13 },
-};
-
-const SHOP_ITEMS = [
-  { kind: "weapon", type: "goodaxe", name: "優質斧頭", nameEn: "Fine Axe", cost: 35 },
-  { kind: "armor", type: "polarhat", name: "北極熊頭套", nameEn: "Polar Bear Hat", cost: 28 },
-  { kind: "armor", type: "polargloves", name: "北極熊手套", nameEn: "Polar Bear Gloves", cost: 24 },
-  { kind: "weapon", type: "fishingrod", name: "釣魚竿", nameEn: "Fishing Rod", cost: 5 },
-  { kind: "blueprint", type: "cauldron", name: "大鍋", nameEn: "Cauldron", cost: 7 },
-  { kind: "weapon", type: "heavymace", name: "重錘", nameEn: "Heavy Mace", cost: 9 },
-  { kind: "gear", type: "elytra", name: "翹翅", nameEn: "Elytra", cost: 9 },
-];
-
-const CRAFT_WEAPONS = [
-  { type: "stick", name: "木棍", nameEn: "Stick", cost: 5 },
-  { type: "spear", name: "長矛", nameEn: "Spear", cost: 12 },
-  { type: "shield", name: "盾牌", nameEn: "Shield", cost: 14 },
-  { type: "woodpickaxe", name: "木製十字鎬", nameEn: "Wooden Pickaxe", cost: 7 },
-  { type: "stonepickaxe", name: "石製十字鎬", nameEn: "Stone Pickaxe", cost: 10, costType: "stone" },
-];
-
-const BLUEPRINTS = [
-  { type: "wall", name: "圍牆", nameEn: "Wall", cost: 7, desc: "擋開靠近的怪物", descEn: "Blocks monsters from getting close" },
-  { type: "spike", name: "尖刺陷阱", nameEn: "Spike Trap", cost: 8, desc: "怪物靠近會持續受傷", descEn: "Damages monsters that walk over it" },
-  { type: "tower", name: "箭塔", nameEn: "Arrow Tower", cost: 25, desc: "自動攻擊附近的怪物", descEn: "Auto-attacks nearby monsters" },
-  { type: "cauldron", name: "大鍋", nameEn: "Cauldron", cost: 7, desc: "倒水加肉可以煮出熱湯", descEn: "Pour in water and meat to cook soup" },
-];
-
-const HUT_POS = { x: 70, z: -15 };
-const MERCHANT_POS = { x: -8, z: 60 };
-const WORKBENCH_POS = { x: 6, z: 12 };
-const CHURCH_POS = { x: 0, z: -68 };
-const POND_POS = { x: -30, z: 20 };
-const GEM_WEAPON_COST = 3;
-const GEM_ARMOR_COST = 2;
-
-const HELL_PORTAL_POS = { x: 75, z: 0 };
-const HELL_ZONE = { x: 400, z: 400, radius: 55 };
-const HELL_CASTLE_POS = { x: HELL_ZONE.x + 20, z: HELL_ZONE.z - 15 };
-const HELL_RETURN_PORTAL_POS = { x: HELL_ZONE.x, z: HELL_ZONE.z };
-const MAIN_RETURN_POS = { x: 0, z: 16 };
-
-const COLOSSEUM_POS = { x: 24, z: 66 };
-const CAVE_POS = { x: -70, z: -50 };
-const CAVE_ZONE = { x: 500, z: -500, radius: 26 };
-const CAVE_RETURN_PORTAL_POS = { x: CAVE_ZONE.x, z: CAVE_ZONE.z };
-const CAVE_EXIT_POS = { x: CAVE_POS.x, z: CAVE_POS.z + 4 };
-const ARENA_ZONE = { x: -520, z: 520, radius: 68 }; // PVP 大競技場
-const PVP_NPC_HP = 600; // PVP 裡 NPC 的生命值（非常高，一般怪物只有幾十點）
-const PVP_PLAYER_MAXHP = 400;
-const PVP_PLAYER_REGEN = 2; // PVP 中玩家每秒回復的血量
-const PVP_WIN_COINS = 10;
-const PVP_WEAPON_KEYS = Object.keys(WEAPONS).filter((k) => !["soup", "meat", "roastedmeat", "ribs", "fishingrod"].includes(k));
-const COMPANION_WORN_POS = {
-  helmet: [0, 1.73, 0, 0.95],
-  chest: [0, 1.15, 0, 0.9],
-  warmth: [0, 1.2, -0.16, 0.95],
-  legs: [0, 0.65, 0, 0.85],
-  hands: [0.3, 0.75, 0.06, 0.55],
-};
-
-const BLOOD_MOON_INTERVAL = 3;
-const COIN_INTERVAL = 3;
-
-const LOBBY_POS = { x: -600, z: -600 };
-const LOBBY_BLOCKS = [
-  { x: LOBBY_POS.x - 2.4, z: LOBBY_POS.z - 6 },
-  { x: LOBBY_POS.x, z: LOBBY_POS.z - 6 },
-  { x: LOBBY_POS.x + 2.4, z: LOBBY_POS.z - 6 },
-];
-const CAREER_SHOP_POS = { x: LOBBY_POS.x + 6, z: LOBBY_POS.z };
-const FOREST_SPAWN = { x: 0, z: 20 };
-const COUNTDOWN_SECONDS = 10;
-
-const CLASSES = [
-  { key: "assassin", name: "刺客", nameEn: "Assassin", desc: "移動速度提升", descEn: "Increased movement speed", cost: 1 },
-  { key: "healer", name: "醫療師", nameEn: "Healer", desc: "最大體力提升", descEn: "Increased max health", cost: 1 },
-  { key: "warrior", name: "戰士", nameEn: "Warrior", desc: "攻擊力提升", descEn: "Increased attack power", cost: 1 },
-  { key: "alien", name: "外星人", nameEn: "Alien", desc: "獲得高能手槍（攻擊力 4.5）", descEn: "Get an Alien Blaster (4.5 dmg)", cost: 1 },
-];
-
-const COMPANIONS = [
-  { key: "bob", name: "Bob", color: 0x3a6ea8 },
-  { key: "tom", name: "Tom", color: 0xa8562a },
-  { key: "sam", name: "Sam", color: 0x4a9a52 },
-  { key: "kat", name: "Kat", color: 0xc9a0e8 },
-  { key: "max", name: "Max", color: 0xe0b030 },
-  { key: "leo", name: "Leo", color: 0xd85a3a },
-  { key: "ben", name: "Ben", color: 0x2f8f8a },
-  { key: "jack", name: "Jack", color: 0x7a5aa8 },
-  { key: "eli", name: "Eli", color: 0x6f7f3a },
-  { key: "amy", name: "Amy", color: 0xe88aa8 },
-  { key: "zoe", name: "Zoe", color: 0x3ab0e0 },
-  { key: "mia", name: "Mia", color: 0xf0a060 },
-  { key: "ivy", name: "Ivy", color: 0x9ad06a },
-  { key: "gemini", name: "Gemini", color: 0x4285f4 },
-  { key: "claude", name: "Claude", color: 0xd97757 },
-  { key: "grok", name: "Grok", color: 0x555a66 },
-  { key: "siri", name: "Siri", color: 0xb06af0 },
-  { key: "chatgpt", name: "ChatGPT", color: 0x10a37f },
-  { key: "kimi", name: "Kimi", color: 0xe8ecf4 },
-];
-
-const CHAT_REPLIES = {
-  forestHint: [
-    "走到大廳前面那三個方塊上，按 E 就能進森林囉！",
-    "10 秒倒數一過就會傳送到森林裡了，記得別走開。",
-    "我在森林裡等你，快踏上方塊吧！",
-  ],
-  greeting: ["嗨！", "你好呀～", "準備好要冒險了嗎？"],
-  thanks: ["不客氣！", "小事一樁～", "應該的！"],
-  generic: [
-    "小心晚上出來的怪物喔。",
-    "記得先去撿點柴薪跟食物。",
-    "職業店可以換新的能力，別忘了去看看！",
-    "森林很大，慢慢探索吧。",
-    "嗯嗯，我在旁邊陪你。",
-  ],
-};
-
-const BANTER_LINES = [
-  "今天晚上感覺會很冷欸。",
-  "我們要不要去河邊看看？",
-  "森林深處感覺怪怪的，小心一點。",
-  "我肚子有點餓了……",
-  "這裡的風景其實還不錯耶。",
-  "我們應該多囤一點柴薪。",
-  "晚上出來的怪物好可怕喔。",
-  "今天狀態不錯，感覺可以打倒不少怪物！",
-  "職業店那邊好像可以換新的能力喔。",
-  "欸，工作台在哪裡你記得嗎？",
-  "剛剛那隻狼差點嚇到我。",
-  "我們一起去打獵吧！",
-  "覺得這片森林越走越大了。",
-  "晚一點要不要去教堂看看？",
-];
-
-const COMPLIMENT_LINES = [
-  "你剛剛打怪打得好棒喔！",
-  "你人真好，謝謝你一直陪著大家。",
-  "你採集資源的速度好快，好厲害！",
-  "你選的職業好適合你喔！",
-  "跟你一起冒險真的很開心。",
-  "你反應好快，剛剛那波怪都被你解決了！",
-  "你今天的裝備看起來超帥的！",
-  "有你在真的安心多了。",
-  "你好聰明，什麼都懂！",
-  "你真的是最棒的隊友！",
-];
-
-function pickOne(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-function tryMath(text) {
-  const cleaned = text.replace(/x/gi, "*").replace(/[^0-9+\-*/(). ]/g, "");
-  if (!cleaned.trim()) return null;
-  if (!/[0-9]/.test(cleaned) || !/[+\-*/]/.test(cleaned)) return null;
-  try {
-    const result = Function('"use strict"; return (' + cleaned + ")")();
-    if (typeof result === "number" && isFinite(result)) {
-      return Math.round(result * 1000) / 1000;
-    }
-  } catch (err) {
-    /* 不是有效算式，忽略 */
-  }
-  return null;
-}
-
-function getCompanionReply(name, text, hud) {
-  const math = tryMath(text);
-  if (math !== null) return `答案是 ${math} 喔！`;
-  if (/你好|嗨|hi|hello/i.test(text)) return pickOne(CHAT_REPLIES.greeting);
-  if (/你叫|你是誰|who are you/i.test(text)) return `我是 ${name}！`;
-  if (/森林|forest|方塊|怎麼玩|怎么玩/.test(text)) return pickOne(CHAT_REPLIES.forestHint);
-  if (/第幾夜|現在.*夜|目前.*夜|which night/i.test(text)) return `現在是第 ${hud.night} 夜。`;
-  if (/柴|木頭|wood/i.test(text)) return `你現在有 ${hud.wood} 份柴薪。`;
-  if (/食物|飢餓|food/i.test(text)) return `你現在有 ${hud.food} 份食物。`;
-  if (/血量|體力|health|hp/i.test(text)) return `你現在體力是 ${Math.round(hud.health)}。`;
-  if (/謝謝|thank/i.test(text)) return pickOne(CHAT_REPLIES.thanks);
-  if (/武器|拿什麼|拿什么|weapon/i.test(text)) return `你現在拿的是 ${hud.weaponName}。`;
-  if (/金幣|coin/i.test(text)) return `你有 ${hud.coins} 枚藍色金幣。`;
-  if (/寶石|gem/i.test(text)) return `你有 ${hud.gems} 顆紅色寶石。`;
-  return pickOne(CHAT_REPLIES.generic);
-}
-
-const COMPANION_ALIASES = {
-  Bob: ["bob", "鮑勃", "鮑伯", "波布", "巴布", "寶寶"],
-  Tom: ["tom", "湯姆", "湯母", "通姆"],
-  Sam: ["sam", "山姆", "三姆", "珊姆"],
-  Kat: ["kat", "凱特", "卡特", "凱蒂", "kate"],
-  Max: ["max", "麥克斯", "馬克斯", "麥斯"],
-  Leo: ["leo", "里奧", "李歐", "雷歐"],
-  Ben: ["ben", "賓恩", "班恩"],
-  Jack: ["jack", "傑克", "杰克"],
-  Eli: ["eli", "艾利", "伊萊"],
-  Amy: ["amy", "艾美", "愛咪", "艾咪"],
-  Zoe: ["zoe", "柔伊", "佐伊", "卓伊"],
-  Mia: ["mia", "米婭", "米亞", "咪亞"],
-  Ivy: ["ivy", "艾薇", "愛薇"],
-  Gemini: ["gemini", "傑米尼", "吉米尼", "雙子星"],
-  Claude: ["claude", "克勞德", "克洛德", "克勞得"],
-  Grok: ["grok", "格羅克", "葛羅克", "格洛克"],
-  Siri: ["siri", "希瑞", "西瑞", "斯瑞"],
-  ChatGPT: ["chatgpt", "chat gpt", "恰特", "查特gpt", "洽特"],
-  Kimi: ["kimi", "奇米", "基米", "kimi"],
-};
-const VERITY_NAME_RE = /verity|維瑞|維里|維利|薇瑞|威瑞|偉瑞|味瑞|瑞提|維蒂/i;
-function findCompanionByText(text) {
-  const lower = text.toLowerCase();
-  return COMPANIONS.find((c) => {
-    const list = COMPANION_ALIASES[c.name] || [c.name.toLowerCase()];
-    return text.includes(c.name) || list.some((a) => lower.includes(a));
-  });
-}
-
-function detectCompanionCommand(text) {
-  const named = findCompanionByText(text);
-  if (!named) return null;
-  let kind = null;
-  if (/打怪|攻擊|战斗|戰鬥|殺|去打|fight|attack/.test(text)) kind = "fight";
-  else if (/採集|采集|收集|撿柴|捡柴|挖礦|挖矿|找柴|找食物|去採|去采|gather|collect/.test(text)) kind = "gather";
-  else if (/過來|过来|跟著我|跟着我|回來|回来|follow|come/.test(text)) kind = "follow";
-  else if (/撿裝備|捡装备|撿武器|捡武器|去撿|去捡|equip/.test(text)) kind = "equip";
-  if (!kind) return null;
-  return { name: named.name, kind };
-}
-
-const COMMAND_ACK = {
-  fight: ["好的，我馬上去打怪！", "沒問題，交給我！", "看我的！"],
-  gather: ["好，我去採集資源！", "沒問題，我去撿一些回來！", "馬上去！"],
-  follow: ["好，我過去找你！", "來了來了！", "馬上過去！"],
-  equip: ["好，我去找裝備！", "沒問題，我去看看附近有什麼！", "馬上去撿！"],
-};
-
-
-/* ===== Verity（黃色笑臉小夥伴）：教玩家怎麼玩、回答問題 ===== */
-const VERITY_LOBBY_TIPS = [
-  "嗨！我是 Verity！走到前面發光的方塊上按 E，倒數 10 秒就會傳送到森林喔！",
-  "出發前可以去職業店看看，有藍色金幣就能換職業！",
-  "大廳那個紅色的方塊是 PVP 競技場！踏上去按拾取，所有人會穿上鑽石裝、拿到全部武器對打，打贏全部 NPC 有 10 枚藍色金幣！",
-  "你可以打開聊天室，按「問 Verity」問我任何問題，我都會回答你！",
-];
-const VERITY_FOREST_TIPS = [
-  "白天要趕快撿柴薪、採莓果，走到旁邊按 E 就能收集！",
-  "天黑之前記得去營火旁邊按 E 加柴薪，火太小狼群就會靠近喔！",
-  "⚠️ 記住喔：每過 3 天，晚上就會有怪物版的 Verity 跑來吃你！要準備好武器和盾牌！",
-  "口渴了就去池塘邊按 E 喝水，口渴條歸零會扣血！",
-  "去工作台用柴薪合成武器和盾牌，拿著盾牌按攻擊就能防禦！",
-  "拿到斧頭可以砍樹，砍 3 下就能拿到 7 根柴薪和 2 顆蘋果！",
-  "做一個十字鎬去挖石頭，說不定會挖到洞穴，裡面有寶箱喔！",
-  "打到的生肉可以拿去營火旁邊烤，按「全部烤熟」就能一次烤完！",
-  "雪地待太久會失溫，看到藍色的警示條就要快點離開！",
-  "你可以按 G 把我放在地上，要帶著我的時候，走到我旁邊按 E 把我撿起來～",
-  "⚠️ 別忘了：每 3 天的晚上，怪物版的 Verity 會來吃你，要打倒牠或是躲開喔！",
-];
-
-const VERITY_GUIDE = `遊戲名稱：森林99夜。目標：活過99個夜晚。白天約55秒、夜晚約35秒。
-【操作】電腦：WASD移動、Shift衝刺(會消耗食物)、空白鍵跳、C蹲下、E互動/撿東西/採集、Q換武器、V切換第三人稱、快速點擊=攻擊、G=放下或撿起Verity。手機：左下搖桿移動，右下按鈕操作。
-【開始】先在大廳走到發光方塊上按E，倒數10秒後傳送到森林。大廳有職業店，用藍色金幣換職業(刺客加速、醫療師加血量、戰士加攻擊、外星人給高能手槍)。每撐過3個夜晚會得到1枚藍色金幣。
-【資源】柴薪、食物(莓果叢)、石頭(要裝備十字鎬才能挖)。每個夜晚開始時要用掉6柴薪和3食物，不夠的話營火會變暗、人會餓，會持續扣體力和心神。
-【營火】在地圖中央，按E加5柴薪可增加30燃料，燃料條綠色變紅色代表快燒完。燃料夠高時狼王靠近不了營火。
-【口渴】口渴條會慢慢下降，歸零會扣血。到池塘邊按E喝水就會補滿。池塘旁邊有鐵桶，按E打一桶水。
-【工作台】合成：木棍5柴、長矛12柴、盾牌14柴、木十字鎬7柴、石十字鎬10石頭。蓋防禦：圍牆7柴、尖刺陷阱8柴、箭塔25柴。蓋好後生物都不能穿過。
-【商人】白天才會出現。賣優質斧頭35柴、北極熊頭套28柴、北極熊手套24柴、釣魚竿5柴、大鍋7柴。
-【斧頭】可以砍樹，砍3下掉7柴薪和2顆蘋果。
-【盾牌】拿著盾牌按攻擊就會防禦，擋住怪物攻擊。
-【挖礦】裝備十字鎬對著灰色石頭堆按E挖石頭，每次挖有95%機率發現洞穴入口，會出現藍色光柱。洞穴裡有骷髏、殭屍和一個寶箱，寶箱會開出一整套鑽石裝備加鑽石劍，或一整套黃金裝備加黃金劍，只能開一次。
-【煮湯】在池塘鐵桶打水，走到大鍋按E倒水，再按E丟一塊生肉進去，煮出7碗熱湯。每碗熱湯補57點飽食度，點HUD上的熱湯標籤就能喝。釣魚竿在池塘附近按攻擊可以釣魚。
-【肉】打動物會掉生肉，用橘色十字準心瞄準按拾取鍵把肉拿起來，再按一次收進物品欄。在營火旁邊可以烤肉或按「全部烤熟」。烤肉補4食物2體力。長毛象掉的肋排補10食物5體力。
-【怪物】晚上有狼、邪教徒、狼王、北極熊等。每3個夜晚是血月，邪教王會出現。長毛象可以在競技場(南方偏東)附近按E無限召喚，打倒會掉肋排、毒長矛和毒荊棘胸甲。
-【雪地】北方是雪地，待太久會失溫，物品欄上方出現藍色警示條，白線到最左邊就會扣血，穿保暖裝備可以減少傷害。
-【存檔】每20秒自動存檔，標題畫面可以按「繼續上次的進度」。死亡後可以選退出到大廳，或隱身觀看模式(按跳飛起來、按蹲降下來)。
-【重錘】跟商人花9柴薪買。拿著重錘按一次攻擊會被彈到空中，在空中再按一次攻擊就會往下砸，砸下去的地方越高傷害越大(每高1格多4點傷害)。
-【翹翅】跟商人花9柴薪買。跳起來之後在空中再按一次跳躍就會展開翹翅飛起來，按住跳躍上升、按住蹲下下降，飛行時移動也更快，而且飛在空中的時候不會被攻擊到(但餓、渴、失溫還是會扣血)，落到地面就會收起來。
-【煉獄長矛】在小木屋裡跟鑽石裝備、鑽石劍、高能槍放在一起。拿著它按攻擊會往前衝刺並刺向敵人，按住攻擊蓄力後再放開，會衝得更遠、傷害也更高(電腦也可以用F鍵)。
-【PVP】大廳裡有一個紅色的方塊，踏上去按拾取(E)就會開啟PVP：所有NPC和玩家都會穿上全套鑽石裝、拿到所有武器和翹翅，被傳送到很大的競技場。NPC的生命值非常高，而且會使用煉獄長矛突刺、重錘重擊、翹翅俯衝。打倒全部NPC會回到大廳並得到10枚藍色金幣；你被打倒也只是回到大廳，沒有損失，PVP結束後你原本的裝備會還給你。
-【打隊友】如果打到隊友(一共19位：Bob、Tom、Sam、Kat、Max、Leo、Ben、Jack、Eli、Amy、Zoe、Mia、Ivy、Gemini、Claude、Grok、Siri、ChatGPT、Kimi)，他們會生氣，追著你反擊約25秒，也可能被你打死，所以不要亂打朋友喔。
-【語音】畫面右上角的麥克風按鈕可以用說話的方式跟隊友和Verity聊天，他們會用聲音回答你(要瀏覽器支援語音，並允許使用麥克風)。
-【怪物版Verity】每3天的晚上，怪物版的Verity會出現來吃玩家，牠很快又很痛，要準備好武器、盾牌和裝備去打倒牠(打倒會得到1顆紅寶石)。天亮牠就會跑掉。
-【Verity】Verity是黃色方塊笑臉的好朋友，會一直跟著玩家，教玩家怎麼玩。玩家按G可以把他放在地上，走到他旁邊按E可以撿起來。`;
-
-const VERITY_FAQ = [
-  [/怎麼玩|怎么玩|玩法|新手|教我|how to play/i, "目標是活過 99 個夜晚！白天撿柴薪、採食物、找武器；天黑前去營火加柴薪；晚上用武器打怪。還有每 3 天會有怪物版的我來吃你，要小心喔！"],
-  [/怪物版|每3天|每三天|三天|吃我|吃玩家/i, "每過 3 天的晚上，怪物版的 Verity 就會跑出來追你、想吃你！牠跑得快又很痛，要準備好武器、盾牌和裝備，打倒牠會得到 1 顆紅寶石。天亮牠就會跑掉。"],
-  [/操作|按鍵|控制|鍵盤|搖桿/i, "電腦：WASD 移動、Shift 衝刺、空白鍵跳、C 蹲、E 互動撿東西、Q 換武器、V 換視角、快速點擊攻擊、G 放下我。手機：左下搖桿移動，右下按鈕操作。"],
-  [/打怪|怎麼打|怎麼攻擊|殺怪|打不贏|打不過/i, "電腦用快速點擊、手機按右下的攻擊鍵就能攻擊，要靠近怪物、面對牠才打得到。武器越好傷害越高，可以去工作台做長矛，或跟商人買斧頭。打不贏的時候用盾牌擋、穿裝備，或是蓋圍牆和箭塔幫忙！"],
-  [/營火|火堆|燃料/i, "營火在地圖中央。走過去按 E，花 5 柴薪補 30 燃料。燃料條變紅就快燒完了，燃料夠高的時候狼王也靠近不了營火！"],
-  [/口渴|喝水|池塘|水桶|打水/i, "口渴條歸零會扣血。到池塘邊按 E 就能喝水補滿。鐵桶在池塘旁邊，按 E 可以打一桶水，拿去倒進大鍋煮湯。"],
-  [/大鍋|煮湯|熱湯|湯/i, "先去池塘邊鐵桶按 E 打一桶水，走到大鍋按 E 倒進去，再按 E 丟一塊生肉進去，就能煮出 7 碗熱湯！點 HUD 上的熱湯標籤就能喝，每碗補 57 點飽食度。大鍋要跟商人花 7 柴薪買。"],
-  [/釣魚/i, "跟商人花 5 柴薪買釣魚竿，裝備好之後走到池塘附近按攻擊鍵就能釣魚，有機會釣到魚補食物喔！"],
-  [/工作台|合成|製作|做武器/i, "走到工作台旁邊可以合成：木棍 5 柴、長矛 12 柴、盾牌 14 柴、木十字鎬 7 柴、石十字鎬 10 石頭。也可以蓋圍牆 7 柴、尖刺陷阱 8 柴、箭塔 25 柴。"],
-  [/圍牆|陷阱|箭塔|防禦|蓋/i, "在工作台選圍牆、尖刺陷阱或箭塔，再選個地方放下去。蓋好之後怪物和動物都穿不過去，尖刺會扎傷靠近的怪物，箭塔會自動射怪。"],
-  [/盾牌|防禦|格擋/i, "拿著盾牌按攻擊鍵會舉起盾牌，短時間內怪物打到你的傷害會被完全擋下來！盾牌在工作台花 14 柴薪就能合成。"],
-  [/斧頭|砍樹/i, "斧頭可以砍樹！附近沒怪物時揮斧頭，砍 3 下樹就會倒，掉 7 根柴薪和 2 顆蘋果。斧頭跟商人花 35 柴薪可以買到。"],
-  [/十字鎬|挖礦|挖石頭|石頭|洞穴|寶箱|洞窟/i, "先在工作台做十字鎬，裝備後對灰色石頭堆按 E 挖石頭。每次挖都有 95% 機率發現洞穴，會出現藍色光柱。洞穴裡有骷髏、殭屍和寶箱，寶箱會開出整套鑽石裝備和鑽石劍，或整套黃金裝備和黃金劍！"],
-  [/肉|烤|肋排|吃/i, "打動物會掉生肉，瞄準後按拾取鍵拿起來、再按一次收進物品欄。走到營火旁邊按「全部烤熟」可以一次烤完。烤肉補 4 食物 2 體力，長毛象肋排補 10 食物 5 體力。"],
-  [/長毛象|競技場/i, "長毛象在南方偏東的競技場附近，按 E 就能召喚，而且可以一直召喚！打倒牠會掉 10 到 12 塊肋排，還有毒長矛和毒荊棘胸甲。"],
-  [/雪地|失溫|冷|寒/i, "北方是雪地，待太久會失溫！物品欄上方的藍色條有一條白線，白線到最左邊就會扣血。快離開雪地，或是穿保暖的毛皮、北極熊裝備。"],
-  [/PVP|pvp|競技場|紅色方塊|紅色正方形|對打/i, "大廳那個紅色的方塊是 PVP 競技場！踏上去按拾取，所有人都會穿上全套鑽石裝、拿到所有武器和翹翅，被傳送到大競技場。NPC 血量超高，還會用煉獄長矛突刺、重錘重擊和翹翅俯衝。打倒全部 NPC 就能回到大廳，得到 10 枚藍色金幣！"],
-  [/煉獄|煉獄長矛|衝刺/i, "煉獄長矛放在小木屋裡，跟鑽石裝備、鑽石劍、高能槍放在一起！拿著它按攻擊會往前衝刺、刺中敵人；按住攻擊蓄力，放開後會衝得更遠，傷害也更高。電腦也可以用 F 鍵蓄力。"],
-  [/重錘|重锤|錘子/i, "重錘跟商人花 9 柴薪就能買。拿著它按一次攻擊，你會被彈到空中；在空中再按一次攻擊就會往下砸，砸下去的地方越高，傷害越大（每高 1 格多 4 點傷害）！"],
-  [/翹翅|翘翅|怎麼飛|怎么飞|飛行|飞行/i, "翹翅跟商人花 9 柴薪買。先跳起來，在空中再按一次跳躍就會展開翹翅飛起來！按住跳躍上升、按住蹲下下降，而且飛在空中的時候不會被攻擊到喔(但餓、渴、失溫還是會扣血)，落到地面就會收起來。另外，死亡後的隱身觀看模式也能飛。"],
-  [/打隊友|打隊友|隊友生氣|反擊|反击/i, "如果你打到隊友，他們會生氣，追著你反擊大約 25 秒，還可能被你打死，所以不要亂打朋友喔！"],
-  [/語音|說話|麥克風|麦克风/i, "按畫面右上角的麥克風按鈕，就可以直接說話跟隊友和我聊天，我們會用聲音回答你！記得要允許瀏覽器使用麥克風喔。"],
-  [/商人|買東西|交易/i, "商人只有白天才會出現。賣優質斧頭 35 柴、北極熊頭套 28 柴、北極熊手套 24 柴、釣魚竿 5 柴、大鍋 7 柴。"],
-  [/血月|邪教王/i, "每 3 個夜晚就是血月，邪教王會跑出來，很危險！記得準備好武器和裝備。"],
-  [/金幣|職業/i, "每撐過 3 個夜晚會得到 1 枚藍色金幣。到大廳的職業店可以換職業：刺客跑更快、醫療師血更多、戰士攻擊更強、外星人會得到高能手槍。"],
-  [/存檔|繼續|進度/i, "遊戲每 20 秒會自動存檔！下次在標題畫面按「繼續上次的進度」就可以接著玩，連你蓋的圍牆和大鍋都還在。"],
-  [/死亡|死掉|倒下|隱身|觀看/i, "體力或心神歸零你會倒下，可以選退出到大廳，或是隱身觀看模式：變成幽靈在旁邊看，按跳飛起來、按蹲降下來。"],
-  [/放下|撿起|拿起|G鍵|按G/i, "按 G 可以把我放在地上，我會在原地等你。想帶我走的時候，走到我旁邊按 E 就能把我撿起來！"],
-  [/你是誰|你叫|你是什麼|who are you/i, "我是 Verity，一個黃色笑臉的小夥伴！我會一直跟著你、教你怎麼玩。不過要小心喔，每 3 天會有怪物版的我跑來吃你！"],
-];
-
-function getVerityLocalReply(text, hud) {
-  for (const [re, answer] of VERITY_FAQ) {
-    if (re.test(text)) return answer;
-  }
-  const r = getCompanionReply("Verity", text, hud);
-  if (!CHAT_REPLIES.generic.includes(r) && !CHAT_REPLIES.forestHint.includes(r)) return r;
-  return "這個問題我不太確定耶……不過你可以問我怎麼玩、怎麼打怪、怎麼蓋圍牆、怎麼煮湯，或是問我數學題喔！";
-}
-
-async function askVerityAI(text, hud, history) {
-  // 在非 Claude Artifact 環境（無代理 API）直接交由本地回覆，避免等待超時或 CORS 錯誤
-  if (typeof window === "undefined" || !window.storage) return null;
-  const state = `目前遊戲狀態：第${hud.night}夜，${hud.phase === "day" ? "白天" : "晚上"}；體力${Math.round(hud.health)}、心神${Math.round(hud.sanity)}、口渴${Math.round(hud.thirst)}；柴薪${hud.wood}、食物${Math.round(hud.food)}、石頭${hud.stone}、生肉${hud.meat}；手上拿著${hud.weaponName}。`;
-  const system = `你是 Verity，一個黃色方塊笑臉、個性溫暖又有點調皮的遊戲小夥伴，會一直跟著玩家。玩家是小朋友，請一律用繁體中文、口語又親切的語氣回答，每次最多 3 句話。
-回答要正確：你可以回答任何問題（遊戲、數學、科學、生活常識都行）。不確定的事情就老實說不太確定，不要亂編。遇到不適合小朋友的話題，就溫柔地轉移話題。
-如果問題跟這個遊戲有關，請嚴格依照下面的遊戲資料回答，不要編造資料裡沒有的內容。
-${VERITY_GUIDE}
-${state}`;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 15000);
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 1000,
-        system,
-        messages: [...history, { role: "user", content: text }],
-      }),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const out = (data.content || []).map((b) => (b.type === "text" ? b.text : "")).join("").trim();
-    return out || null;
-  } catch (err) {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// 四個生物群系（以角度劃分：北=寒冷、東=火山、南=沙漠、西=邪教）
-function biomeOf(x, z) {
-  const r = Math.hypot(x, z);
-  if (r < CLEARING_BIOME_R) return "clearing";
-  let ang = (Math.atan2(x, -z) * 180) / Math.PI; // 0=北, 90=東, ±180=南, -90=西
-  if (ang > -45 && ang <= 45) return "cold";
-  if (ang > 45 && ang <= 135) return "volcanic";
-  if (ang > -135 && ang <= -45) return "cult";
-  return "desert";
-}
-
-const clamp = (v, min = 0, max = 100) => Math.max(min, Math.min(max, v));
-const rand = (a, b) => a + Math.random() * (b - a);
-
-function detectTouch() {
-  if (typeof window === "undefined") return false;
-  return "ontouchstart" in window || (navigator.maxTouchPoints || 0) > 0;
-}
+import {
+  TOTAL_NIGHTS,
+  DAY_SECONDS,
+  NIGHT_SECONDS,
+  BOUNDARY_R,
+  CLEARING_R,
+  CLEARING_BIOME_R,
+  MOVE_SPEED,
+  SPRINT_MULT,
+  SPRINT_FOOD_COST,
+  CROUCH_SPEED_MULT,
+  STAND_EYE_Y,
+  CROUCH_EYE_Y,
+  JUMP_VELOCITY,
+  GRAVITY,
+  INTERACT_RANGE,
+  NIGHT_WOOD_COST,
+  FUEL_DRAIN_RATE,
+  FIRE_SAFE_RADIUS,
+  SMASH_LAUNCH_V,
+  SMASH_PER_UNIT,
+  FLY_SPEED,
+  THIRST_DRAIN_RATE,
+  COLD_GRACE,
+  COLD_DANGER,
+  NIGHT_FOOD_COST,
+  TREE_COUNT,
+  NODE_COUNT_EACH,
+  RESPAWN_SECONDS,
+  JOY_RADIUS,
+  WEAPONS,
+  ARMOR_SLOTS,
+  SLOT_LABELS,
+  SLOT_LABELS_EN,
+  ARMORS,
+  SHOP_ITEMS,
+  CRAFT_WEAPONS,
+  BLUEPRINTS,
+  HUT_POS,
+  MERCHANT_POS,
+  WORKBENCH_POS,
+  CHURCH_POS,
+  POND_POS,
+  MYSTIC_ALTAR_POS,
+  GEM_WEAPON_COST,
+  GEM_ARMOR_COST,
+  HELL_PORTAL_POS,
+  HELL_ZONE,
+  HELL_CASTLE_POS,
+  HELL_RETURN_PORTAL_POS,
+  MAIN_RETURN_POS,
+  COLOSSEUM_POS,
+  CAVE_POS,
+  CAVE_ZONE,
+  CAVE_RETURN_PORTAL_POS,
+  CAVE_EXIT_POS,
+  ARENA_ZONE,
+  PVP_NPC_HP,
+  PVP_PLAYER_MAXHP,
+  PVP_PLAYER_REGEN,
+  PVP_WIN_COINS,
+  PVP_WEAPON_KEYS,
+  COMPANION_WORN_POS,
+  BLOOD_MOON_INTERVAL,
+  FROST_TITAN_INTERVAL,
+  COIN_INTERVAL,
+  LOBBY_POS,
+  LOBBY_BLOCKS,
+  CAREER_SHOP_POS,
+  FOREST_SPAWN,
+  COUNTDOWN_SECONDS,
+  CLASSES,
+  COMPANIONS,
+  BIOME_LABELS,
+} from "./game/constants.js";
+import {
+  SAVE_KEY,
+  storageGet,
+  storageSet,
+  storageDelete,
+  loadVerityConfig,
+  loadGraphicsQuality,
+  saveGraphicsQuality,
+} from "./game/storage.js";
+import { createAudioSystem } from "./game/audio.js";
+import {
+  clamp,
+  rand,
+  pickOne,
+  biomeOf,
+  detectTouch,
+  disposeMesh,
+  createSharedAssets,
+  createNameSprite,
+} from "./game/worldUtils.js";
+import {
+  BANTER_LINES,
+  COMPLIMENT_LINES,
+  VERITY_NAME_RE,
+  COMMAND_ACK,
+  VERITY_LOBBY_TIPS,
+  VERITY_FOREST_TIPS,
+  getCompanionReply,
+  findCompanionByText,
+  detectCompanionCommand,
+  getVerityLocalReply,
+  askVerityAI,
+} from "./game/verityAI.js";
+import {
+  createMysticTree,
+  createGlowMushroom,
+  createMysticAltarMesh,
+  createFrostTitanMesh,
+  createV98WeaponMesh,
+  createV98ArmorMesh,
+  createTotemMesh,
+  createBeaconMesh,
+} from "./game/v98Meshes.js";
+import PlayHUD from "./game/components/PlayHUD.jsx";
+import { TitleScreen, WinScreen, LoseScreen } from "./game/components/EndScreens.jsx";
 
 /* ---------------- 主元件 ---------------- */
 
@@ -522,6 +154,7 @@ export default function Forest99Nights3D() {
   const [messages, setMessages] = useState([]);
   const [hud, setHud] = useState({
     health: 100,
+    maxHealth: 100,
     sanity: 100,
     thirst: 100,
     wood: 15,
@@ -561,6 +194,14 @@ export default function Forest99Nights3D() {
     caveFound: false,
     caveBearing: "北",
     caveDist: 0,
+    biomeKey: "lobby",
+    biomeLabel: "🏕️ 冒險大廳",
+    campfireDist: 0,
+    campfireBearing: "北",
+    bossName: "",
+    bossHp: 0,
+    bossMaxHp: 1,
+    fps: 60,
     muted: false,
   });
   const [invOpen, setInvOpen] = useState(false);
@@ -570,9 +211,33 @@ export default function Forest99Nights3D() {
   const [enchantOpen, setEnchantOpen] = useState(false);
   const [classOpen, setClassOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [verityConfig, setVerityConfig] = useState(() => loadVerityConfig());
+  const [graphicsQuality, setGraphicsQuality] = useState(() => loadGraphicsQuality());
+  const applyQualityRef = useRef(() => {});
+  const modalOpenRef = useRef(false);
+  modalOpenRef.current = invOpen || shopOpen || craftOpen || enchantOpen || classOpen || chatOpen || aiSettingsOpen;
+  const closeAllModalsRef = useRef(() => {});
+  closeAllModalsRef.current = () => {
+    setInvOpen(false);
+    setShopOpen(false);
+    setCraftOpen(false);
+    setEnchantOpen(false);
+    setClassOpen(false);
+    setChatOpen(false);
+    setAiSettingsOpen(false);
+  };
+  const toggleGraphicsQuality = () => {
+    setGraphicsQuality((prev) => {
+      const next = prev === "high" ? "low" : "high";
+      saveGraphicsQuality(next);
+      applyQualityRef.current(next);
+      return next;
+    });
+  };
   const [chatLog, setChatLog] = useState([
     { sender: "Bob", text: "嗨！準備好要去森林了嗎？", id: Math.random() },
-    { sender: "Verity", text: "嗨！我是 Verity！按下面的「問 Verity」，就能問我任何問題喔！", id: Math.random() },
+    { sender: "Verity", text: "嗨！我是 Verity！按下面的「問 Verity」就能問我攻略，點上方「🤖 AI 設定」還能幫我接上 Gemini AI 喔！", id: Math.random() },
   ]);
   const [verityMode, setVerityMode] = useState(false);
   const [verityThinking, setVerityThinking] = useState(false);
@@ -672,7 +337,7 @@ export default function Forest99Nights3D() {
   async function askVerityFlow(text) {
     setVerityThinking(true);
     const history = verityHistoryRef.current;
-    let reply = await askVerityAI(text, hud, history);
+    let reply = await askVerityAI(text, hud, history, verityConfig);
     if (!reply) reply = getVerityLocalReply(text, hud);
     history.push({ role: "user", content: text }, { role: "assistant", content: reply });
     while (history.length > 8) history.shift();
@@ -920,14 +585,19 @@ export default function Forest99Nights3D() {
     const spikes = [];
     const towers = [];
     const cauldrons = [];
+    const totems = []; // v98 治療圖騰
+    const beacons = []; // v98 營火燈塔
     const skeletons = [];
     const zombies = [];
     const monsterVerities = [];
     const hellDemons = [];
     const mammoths = [];
     const cultKings = [];
+    const frostTitans = []; // v98 冰霜巨像 Boss
     let inHellZone = false;
     let inCaveZone = false;
+    let mysticBlessingCooldown = 0;
+    let mysticGiftClaimed = false;
     const deer = [];
     const sheep = [];
     const pigs = [];
@@ -938,10 +608,12 @@ export default function Forest99Nights3D() {
     const height = mount.clientHeight || 520;
 
     const scene = new THREE.Scene();
+    const shared = createSharedAssets();
     const DAY_FOG = new THREE.Color(0x8fae86);
     const NIGHT_FOG = new THREE.Color(0x050a07);
     const BLOOD_FOG = new THREE.Color(0x3a0505);
     const HELL_FOG = new THREE.Color(0x8a1414);
+    const MYSTIC_FOG = new THREE.Color(0x1e2c44);
     const LOBBY_FOG = new THREE.Color(0x000000);
     scene.fog = new THREE.Fog(DAY_FOG.getHex(), 14, 105);
     scene.background = DAY_FOG.clone();
@@ -958,101 +630,13 @@ export default function Forest99Nights3D() {
     let flyY = 0;
     let fishCooldown = 0;
     let forcedHit = null; // 煉獄長矛衝刺時，直接指定要打的目標
-    /* ----- 音效系統（用 Web Audio API 即時合成，不需要載入任何音檔） ----- */
-    let audioCtx = null;
-    let masterGain = null;
-    function ensureAudio() {
-      if (audioCtx) {
-        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-        return audioCtx;
-      }
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AC();
-        masterGain = audioCtx.createGain();
-        masterGain.gain.value = world.muted ? 0 : 0.55;
-        masterGain.connect(audioCtx.destination);
-      } catch (err) {
-        audioCtx = null;
-      }
-      return audioCtx;
-    }
-    function sfxTone(freq, duration, type, vol, freqEnd) {
-      const ctx = ensureAudio();
-      if (!ctx || !masterGain) return;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type || "sine";
-      osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      if (freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), ctx.currentTime + duration);
-      gain.gain.setValueAtTime(0, ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(vol != null ? vol : 0.3, ctx.currentTime + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-      osc.connect(gain);
-      gain.connect(masterGain);
-      osc.start();
-      osc.stop(ctx.currentTime + duration + 0.02);
-    }
-    function sfxNoise(duration, vol, filterFreq) {
-      const ctx = ensureAudio();
-      if (!ctx || !masterGain) return;
-      const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-      const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(vol != null ? vol : 0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-      if (filterFreq) {
-        const filter = ctx.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = filterFreq;
-        noise.connect(filter);
-        filter.connect(gain);
-      } else {
-        noise.connect(gain);
-      }
-      gain.connect(masterGain);
-      noise.start();
-    }
-    function sfxChord(freqs, duration, type, vol) {
-      freqs.forEach((f, i) => setTimeout(() => sfxTone(f, duration, type, vol), i * 55));
-    }
-    const SFX = {
-      swing: () => sfxNoise(0.14, 0.18, 2200),
-      hit: () => { sfxNoise(0.1, 0.22, 1400); sfxTone(140, 0.12, "square", 0.18); },
-      hurt: () => sfxTone(220, 0.22, "sawtooth", 0.22, 90),
-      block: () => sfxTone(500, 0.1, "square", 0.2, 300),
-      pickup: () => sfxTone(660, 0.1, "sine", 0.22, 990),
-      coin: () => sfxChord([880, 1175], 0.14, "sine", 0.2),
-      craft: () => sfxChord([440, 660, 880], 0.16, "triangle", 0.2),
-      chop: () => sfxNoise(0.1, 0.22, 900),
-      mine: () => sfxNoise(0.09, 0.22, 2600),
-      eat: () => sfxNoise(0.12, 0.15, 500),
-      drink: () => sfxTone(300, 0.18, "sine", 0.16, 220),
-      throwItem: () => sfxTone(260, 0.16, "sine", 0.18, 420),
-      bowFire: () => sfxTone(900, 0.08, "triangle", 0.15, 300),
-      shoot: () => { sfxTone(1200, 0.07, "square", 0.18, 400); sfxNoise(0.06, 0.1, 4000); },
-      fish: () => sfxTone(500, 0.2, "sine", 0.18, 700),
-      chest: () => sfxChord([523, 659, 784, 1047], 0.22, "triangle", 0.22),
-      doorOpen: () => sfxNoise(0.3, 0.15, 600),
-      dayStart: () => sfxChord([392, 523, 659], 0.35, "sine", 0.18),
-      nightStart: () => sfxChord([220, 196, 164], 0.5, "sawtooth", 0.15),
-      death: () => sfxTone(220, 0.9, "sawtooth", 0.22, 50),
-      win: () => sfxChord([523, 659, 784, 1047, 1319], 0.4, "sine", 0.22),
-      click: () => sfxTone(700, 0.06, "square", 0.14, 900),
-      close: () => sfxTone(420, 0.06, "square", 0.12, 280),
-      equip: () => sfxTone(520, 0.08, "triangle", 0.16, 700),
-      levelUp: () => sfxChord([523, 659, 784], 0.25, "sine", 0.2),
-      fuel: () => sfxNoise(0.18, 0.15, 800),
-      cold: () => sfxTone(500, 0.3, "sine", 0.12, 350),
-    };
+
+    /* ----- 模組化音效系統（含清理機制，避免重開累積 AudioContext） ----- */
+    const audioSys = createAudioSystem(world);
+    const { ensureAudio, SFX } = audioSys;
 
     const raycaster = new THREE.Raycaster();
-    // 效能優化：共用暫存向量，避免每一幀、每一隻怪物都重新配置新的 Vector3，
-    // 長時間遊玩後才不會因為大量小物件配置造成頓卡（垃圾回收壓力）。
+    // 效能優化：共用暫存向量，避免每幀配置新 Vector3/Euler 造成 GC 頓卡
     const _hostileDir = new THREE.Vector3();
     const _hostilePush = new THREE.Vector2();
     const _wanderAway = new THREE.Vector3();
@@ -1065,18 +649,10 @@ export default function Forest99Nights3D() {
     const _moveEuler = new THREE.Euler();
     const _treeDir = new THREE.Vector3();
     const _treeForward = new THREE.Vector3();
-    // 效能優化：怪物死亡、拾取物被撿走時，把模型的幾何體與材質一起釋放掉，
-    // 避免長時間遊玩後 GPU 記憶體一直累積、越玩越卡。
-    function disposeMesh(obj) {
-      if (!obj) return;
-      obj.traverse((o) => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
-          else o.material.dispose();
-        }
-      });
-    }
+    const _ghostForward = new THREE.Vector3();
+    const _ghostEuler = new THREE.Euler();
+    const _tracerDir = new THREE.Vector3();
+    const _tracerUp = new THREE.Vector3(0, 1, 0);
     const tracers = [];
 
     /* ----- 玩家角色（全黑、白色眼睛）----- */
@@ -1173,31 +749,12 @@ export default function Forest99Nights3D() {
     let walkCycle = 0;
     let walkAmp = 0;
 
-    function createNameSprite(text, color) {
-      const canvas = document.createElement("canvas");
-      canvas.width = 256;
-      canvas.height = 64;
-      const ctx = canvas.getContext("2d");
-      ctx.font = "bold 34px 'Noto Sans TC', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "rgba(6,10,8,0.55)";
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(8, 12, 240, 40, 12) : ctx.rect(8, 12, 240, 40);
-      ctx.fill();
-      ctx.fillStyle = color || "#ffffff";
-      ctx.fillText(text, 128, 33);
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.needsUpdate = true;
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
-      const sprite = new THREE.Sprite(mat);
-      sprite.scale.set(1.1, 0.28, 1);
-      sprite.renderOrder = 999;
-      return sprite;
-    }
-
     function clearSlot(slot) {
-      while (slot.children.length) slot.remove(slot.children[0]);
+      while (slot.children.length) {
+        const ch = slot.children[0];
+        slot.remove(ch);
+        disposeMesh(ch);
+      }
     }
 
     function updateBodyArmor() {
@@ -1254,8 +811,16 @@ export default function Forest99Nights3D() {
     const THIRD_PERSON_OFFSET = new THREE.Vector3(0, 1.3, 2.7);
     scene.add(rig);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: graphicsQuality !== "low", powerPreference: "high-performance" });
+    function applyQuality(q) {
+      const cap = q === "low" ? 1 : Math.min(window.devicePixelRatio || 1, 1.75);
+      renderer.setPixelRatio(cap);
+      camera.far = q === "low" ? 185 : 300;
+      camera.updateProjectionMatrix();
+      scene.fog.far = q === "low" ? 88 : 105;
+    }
+    applyQualityRef.current = applyQuality;
+    applyQuality(graphicsQuality);
     renderer.setSize(width, height);
     mount.appendChild(renderer.domElement);
 
@@ -1302,9 +867,15 @@ export default function Forest99Nights3D() {
     }
     addBiomePatch(0xdfe9ee, -45, 45); // 北：寒冷
     addBiomePatch(0x3a1a14, 45, 135); // 東：火山
-    addBiomePatch(0x241c28, -135, -45); // 西：邪教
+    addBiomePatch(0x241c28, -110, -45); // 西：邪教
+    addBiomePatch(0x1e3848, -155, -110); // 西南：神秘水晶林 (v98)
     addBiomePatch(0xcdb37a, 135, 180); // 南：沙漠
-    addBiomePatch(0xcdb37a, -180, -135); // 南：沙漠
+    addBiomePatch(0xcdb37a, -180, -155); // 南：沙漠
+
+    // v98 神秘水晶林祭壇（靠近按 E 回復心神與口渴並領取神祕水晶裝備）
+    const mysticAltarMesh = createMysticAltarMesh();
+    mysticAltarMesh.position.set(MYSTIC_ALTAR_POS.x, 0, MYSTIC_ALTAR_POS.z);
+    scene.add(mysticAltarMesh);
 
     const fireGroup = new THREE.Group();
     const logsMesh = new THREE.Mesh(
@@ -1359,20 +930,17 @@ export default function Forest99Nights3D() {
     drawFuelBar(100);
     let fuelBarLastDrawn = 100;
 
-    /* ----- 樹木與各群系裝飾 ----- */
-    const leafColors = [0x2f4a2a, 0x3a5c33, 0x27401f];
+    /* ----- 樹木與各群系裝飾（效能優化：全面共用幾何與材質池） ----- */
     function createTree(frost) {
       const g = new THREE.Group();
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.26, 2.2, 6),
-        new THREE.MeshLambertMaterial({ color: frost ? 0x5a6b6e : 0x4a3524 })
-      );
+      const trunk = new THREE.Mesh(shared.geo.treeTrunk, frost ? shared.mat.trunkFrost : shared.mat.trunkWood);
       trunk.position.y = 1.1;
       g.add(trunk);
-      const leafColor = frost ? 0xd8e6e6 : leafColors[Math.floor(Math.random() * leafColors.length)];
-      const leafMat = new THREE.MeshLambertMaterial({ color: leafColor });
+      const leafMat = frost
+        ? shared.mat.leafFrost
+        : shared.mat.leaves[Math.floor(Math.random() * shared.mat.leaves.length)];
       for (let i = 0; i < 3; i++) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(1.3 - i * 0.32, 1.6, 7), leafMat);
+        const cone = new THREE.Mesh(shared.geo.treeCones[i], leafMat);
         cone.position.y = 2.1 + i * 1.15;
         g.add(cone);
       }
@@ -1383,9 +951,9 @@ export default function Forest99Nights3D() {
     }
     function createIceRock() {
       const g = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: 0xe8f2f4 });
       for (let i = 0; i < 3; i++) {
-        const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(0.3, 0.7), 0), mat);
+        const rock = new THREE.Mesh(shared.geo.rockIco, shared.mat.iceRock);
+        rock.scale.setScalar(rand(0.55, 1.25));
         rock.position.set(rand(-0.4, 0.4), rand(0.2, 0.6), rand(-0.4, 0.4));
         rock.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
         g.add(rock);
@@ -1394,18 +962,15 @@ export default function Forest99Nights3D() {
     }
     function createVolcanicRock() {
       const g = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: 0x2a1a16 });
       for (let i = 0; i < 3; i++) {
-        const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(0.35, 0.8), 0), mat);
+        const rock = new THREE.Mesh(shared.geo.rockIco, shared.mat.volcanicRock);
+        rock.scale.setScalar(rand(0.65, 1.4));
         rock.position.set(rand(-0.4, 0.4), rand(0.25, 0.7), rand(-0.4, 0.4));
         rock.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
         g.add(rock);
       }
       if (Math.random() < 0.5) {
-        const ember = new THREE.Mesh(
-          new THREE.SphereGeometry(0.08, 6, 6),
-          new THREE.MeshBasicMaterial({ color: 0xff6a2e })
-        );
+        const ember = new THREE.Mesh(shared.geo.emberSphere, shared.mat.ember);
         ember.position.set(0, 0.75, 0);
         g.add(ember);
       }
@@ -1413,12 +978,12 @@ export default function Forest99Nights3D() {
     }
     function createDeadTree() {
       const g = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: 0x1c1620 });
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.4, 5), mat);
+      const trunk = new THREE.Mesh(shared.geo.deadTrunk, shared.mat.deadWood);
       trunk.position.y = 1.2;
       g.add(trunk);
       for (let i = 0; i < 3; i++) {
-        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, rand(0.6, 1.1), 4), mat);
+        const branch = new THREE.Mesh(shared.geo.deadBranch, shared.mat.deadWood);
+        branch.scale.y = rand(0.7, 1.3);
         branch.position.set(rand(-0.3, 0.3), rand(1.6, 2.3), rand(-0.3, 0.3));
         branch.rotation.z = rand(-1, 1);
         g.add(branch);
@@ -1429,12 +994,11 @@ export default function Forest99Nights3D() {
     }
     function createBrokenWall() {
       const g = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: 0xcdb37a });
-      const main = new THREE.Mesh(new THREE.BoxGeometry(rand(2, 3.4), rand(0.8, 1.6), 0.4), mat);
+      const main = new THREE.Mesh(new THREE.BoxGeometry(rand(2, 3.4), rand(0.8, 1.6), 0.4), shared.mat.brokenWall);
       main.position.y = main.geometry.parameters.height / 2;
       main.rotation.y = rand(-0.2, 0.2);
       g.add(main);
-      const chunk = new THREE.Mesh(new THREE.BoxGeometry(rand(0.5, 1), rand(0.4, 0.8), 0.4), mat);
+      const chunk = new THREE.Mesh(new THREE.BoxGeometry(rand(0.5, 1), rand(0.4, 0.8), 0.4), shared.mat.brokenWall);
       chunk.position.set(rand(1, 2), chunk.geometry.parameters.height / 2, rand(-0.5, 0.5));
       chunk.rotation.y = rand(-0.5, 0.5);
       g.add(chunk);
@@ -1452,6 +1016,7 @@ export default function Forest99Nights3D() {
       if (Math.hypot(x - HELL_PORTAL_POS.x, z - HELL_PORTAL_POS.z) < 4) continue;
       if (Math.hypot(x - POND_POS.x, z - POND_POS.z) < 8) continue;
       if (Math.hypot(x - CAVE_POS.x, z - CAVE_POS.z) < 8) continue;
+      if (Math.hypot(x - MYSTIC_ALTAR_POS.x, z - MYSTIC_ALTAR_POS.z) < 8) continue;
       const biome = biomeOf(x, z);
       let deco = null;
       let isChoppable = false;
@@ -1468,6 +1033,13 @@ export default function Forest99Nights3D() {
         deco = Math.random() < 0.5 ? createTree(false) : createVolcanicRock();
       } else if (biome === "cult") {
         if (Math.random() < 0.6) deco = createDeadTree();
+      } else if (biome === "mystic") {
+        if (Math.random() < 0.55) {
+          deco = createMysticTree(shared);
+          isChoppable = true;
+        } else {
+          deco = createGlowMushroom(shared);
+        }
       } else {
         deco = createTree(false);
         isChoppable = true;
@@ -1618,6 +1190,8 @@ export default function Forest99Nights3D() {
 
     /* ----- 武器拾取物 ----- */
     function createWeaponMesh(type) {
+      const v98 = createV98WeaponMesh(type);
+      if (v98) return v98;
       const g = new THREE.Group();
       if (type === "fists") {
         const fist = new THREE.Mesh(
@@ -1906,6 +1480,8 @@ export default function Forest99Nights3D() {
     }
 
     function createArmorMesh(type) {
+      const v98 = createV98ArmorMesh(type);
+      if (v98) return v98;
       const g = new THREE.Group();
       const diamondMat = new THREE.MeshStandardMaterial({ color: 0xa9f2f6 , roughness: 0.08, metalness: 0.15 });
       if (type === "diamondchest") {
@@ -2580,9 +2156,11 @@ export default function Forest99Nights3D() {
       const mesh = createCultKingMesh();
       mesh.position.set(pos.x, 0, pos.z);
       scene.add(mesh);
+      const ckHp = 22 + Math.floor(world.night / 10);
       cultKings.push({
         mesh,
-        hp: 22 + Math.floor(world.night / 10),
+        hp: ckHp,
+        maxHp: ckHp,
         speed: 2.6,
         dmg: 38,
         attackCooldown: 0,
@@ -2590,8 +2168,37 @@ export default function Forest99Nights3D() {
       });
     }
     function clearCultKings() {
-      cultKings.forEach((c) => scene.remove(c.mesh));
+      cultKings.forEach((c) => {
+        disposeMesh(c.mesh);
+        scene.remove(c.mesh);
+      });
       cultKings.length = 0;
+    }
+
+    /* ----- v98 新 Boss：冰霜巨像（每第 5 夜登場） ----- */
+    function spawnFrostTitan() {
+      const pos = posAtBiomeAngle(rand(-35, 35), rand(CLEARING_BIOME_R - 8, CLEARING_BIOME_R + 10));
+      const mesh = createFrostTitanMesh();
+      mesh.position.set(pos.x, 0, pos.z);
+      scene.add(mesh);
+      const maxHp = 48 + Math.floor(world.night * 1.4);
+      frostTitans.push({
+        mesh,
+        hp: maxHp,
+        maxHp,
+        speed: 2.55,
+        dmg: 42,
+        attackCooldown: 0,
+        fleeing: false,
+      });
+      SFX.bossSpawn();
+    }
+    function clearFrostTitans() {
+      frostTitans.forEach((ft) => {
+        disposeMesh(ft.mesh);
+        scene.remove(ft.mesh);
+      });
+      frostTitans.length = 0;
     }
 
     // 依「生物群系角度」（0=北，90=東，180/-180=南，-90=西）取得座標，跟 biomeOf() 用同一套換算
@@ -2848,9 +2455,9 @@ export default function Forest99Nights3D() {
     // 綠色的草
     function createGrassTuft() {
       const g = new THREE.Group();
-      const bladeMat = new THREE.MeshLambertMaterial({ color: 0x4a8a3a });
       for (let i = 0; i < 4; i++) {
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.05, rand(0.35, 0.6), 4), bladeMat);
+        const blade = new THREE.Mesh(shared.geo.grassBlade, shared.mat.grassTuft);
+        blade.scale.y = rand(1.0, 1.7);
         blade.position.set(rand(-0.12, 0.12), 0.2, rand(-0.12, 0.12));
         blade.rotation.z = rand(-0.3, 0.3);
         g.add(blade);
@@ -4253,35 +3860,51 @@ export default function Forest99Nights3D() {
       return ghost;
     }
 
-    const structureBuilders = { wall: createWallMesh, spike: createSpikeMesh, tower: createTowerMesh, cauldron: createCauldronMesh };
+    const structureBuilders = {
+      wall: createWallMesh,
+      spike: createSpikeMesh,
+      tower: createTowerMesh,
+      cauldron: createCauldronMesh,
+      totem: createTotemMesh,
+      beacon: createBeaconMesh,
+    };
     let ghostMesh = null;
     let placing = null; // { type, cost }
 
     function updateGhostPosition() {
       if (!ghostMesh) return;
-      const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(0, rig.rotation.y, 0));
-      const pos = rig.position.clone().addScaledVector(forward, 4.2);
-      pos.y = 0;
-      ghostMesh.position.copy(pos);
+      _ghostEuler.set(0, rig.rotation.y, 0);
+      _ghostForward.set(0, 0, -1).applyEuler(_ghostEuler);
+      ghostMesh.position.set(
+        rig.position.x + _ghostForward.x * 4.2,
+        0,
+        rig.position.z + _ghostForward.z * 4.2
+      );
       ghostMesh.rotation.y = rig.rotation.y;
+    }
+
+    function getBlueprintCost(bp) {
+      return world.playerClass === "engineer" ? Math.max(1, Math.ceil(bp.cost * 0.5)) : bp.cost;
     }
 
     function startPlacing(type) {
       if (world.ended || !activeRef.current) return;
       const bp = BLUEPRINTS.find((b) => b.type === type);
       if (!bp) return;
-      if (stats.wood < bp.cost) {
+      const actualCost = getBlueprintCost(bp);
+      if (stats.wood < actualCost) {
         pushMessage("柴薪不夠，無法建造。");
         return;
       }
       if (ghostMesh) {
+        disposeMesh(ghostMesh);
         scene.remove(ghostMesh);
         ghostMesh = null;
       }
       const builder = structureBuilders[type];
       ghostMesh = makeGhostFromMesh(builder());
       scene.add(ghostMesh);
-      placing = { type, cost: bp.cost };
+      placing = { type, cost: actualCost };
       setPlacingType(type);
       setCraftOpen(false);
       updateGhostPosition();
@@ -4291,6 +3914,7 @@ export default function Forest99Nights3D() {
     function cancelPlacing() {
       if (!placing) return;
       if (ghostMesh) {
+        disposeMesh(ghostMesh);
         scene.remove(ghostMesh);
         ghostMesh = null;
       }
@@ -4317,9 +3941,13 @@ export default function Forest99Nights3D() {
       if (placing.type === "wall") walls.push(entry);
       else if (placing.type === "spike") spikes.push(entry);
       else if (placing.type === "cauldron") cauldrons.push({ mesh, hasWater: false });
+      else if (placing.type === "totem") totems.push(entry);
+      else if (placing.type === "beacon") beacons.push(entry);
       else towers.push(entry);
       const bp = BLUEPRINTS.find((b) => b.type === placing.type);
+      SFX.craft();
       pushMessage(`建好了${bp ? bp.name : "建築"}。`);
+      disposeMesh(ghostMesh);
       scene.remove(ghostMesh);
       ghostMesh = null;
       placing = null;
@@ -4402,32 +4030,44 @@ export default function Forest99Nights3D() {
 
     function selectClass(cls) {
       if (world.ended || !activeRef.current) return;
-      if (stats.coins < 1) {
+      const clsObj = CLASSES.find((c) => c.key === cls);
+      const cost = clsObj ? clsObj.cost : 1;
+      if (stats.coins < cost) {
         pushMessage("藍色金幣不夠，還沒辦法選職業。");
         return;
       }
-      stats.coins -= 1;
-      // 重置前一個職業的加成
+      stats.coins -= cost;
+      // 重置前一個職業的加成並同步修正體力上限
       world.classSpeedMult = 1;
       world.classDmgMult = 1;
       world.maxHealth = 100;
       world.playerClass = cls;
       if (cls === "assassin") {
         world.classSpeedMult = 1.3;
-        pushMessage("成為了刺客！移動速度提升了。");
+        pushMessage("成為了刺客！移動速度提升了 30%。");
       } else if (cls === "healer") {
         world.maxHealth = 130;
         stats.health = clamp(stats.health + 30, 0, world.maxHealth);
-        pushMessage("成為了醫療師！最大體力提升了。");
+        pushMessage("成為了醫療師！最大體力提升至 130。");
       } else if (cls === "warrior") {
         world.classDmgMult = 1.3;
-        pushMessage("成為了戰士！攻擊力提升了。");
+        pushMessage("成為了戰士！攻擊力提升了 30%。");
       } else if (cls === "alien") {
         if (!world.owned.includes("alienpistol")) world.owned.push("alienpistol");
         world.equipped = { ...WEAPONS.alienpistol };
         updateHeldWeapon();
         pushMessage("成為了外星人！獲得了高能手槍。");
+      } else if (cls === "mage") {
+        if (!world.owned.includes("froststaff")) world.owned.push("froststaff");
+        world.equipped = { ...WEAPONS.froststaff };
+        updateHeldWeapon();
+        pushMessage("成為了法師！獲得了冰霜法杖，並擁有心神回復與法術增傷。");
+      } else if (cls === "engineer") {
+        world.classSpeedMult = 1.1;
+        pushMessage("成為了工程師！建築柴薪減半，箭塔與尖刺陷阱傷害提升 50%！");
       }
+      stats.health = Math.min(stats.health, world.maxHealth);
+      SFX.levelUp();
     }
     selectClassRef.current = selectClass;
 
@@ -4684,6 +4324,34 @@ export default function Forest99Nights3D() {
           SFX.doorOpen();
           pushMessage("帶著寶藏，一轉眼就回到了森林裡。");
         }, 1500);
+        return;
+      }
+
+      // v98 神秘水晶林祭壇：補滿心神與口渴，首次觸碰贈送水晶皇冠＋紅寶石
+      if (rig.position.distanceTo(mysticAltarMesh.position) < 4.8) {
+        if (!mysticGiftClaimed) {
+          mysticGiftClaimed = true;
+          world.armor.helmet = { ...ARMORS.crystalcrown };
+          world.armorEnchants.helmet = 0;
+          updateBodyArmor();
+          stats.gems += 2;
+          stats.sanity = 100;
+          stats.thirst = 100;
+          stats.health = Math.min(world.maxHealth, stats.health + 35);
+          SFX.chest();
+          pushMessage("🔮 水晶祭壇祝福了你！獲得「水晶皇冠」、2 顆紅寶石，並恢復大量狀態！");
+          return;
+        }
+        if (mysticBlessingCooldown <= 0) {
+          mysticBlessingCooldown = 25;
+          stats.sanity = 100;
+          stats.thirst = 100;
+          stats.health = Math.min(world.maxHealth, stats.health + 20);
+          SFX.heal();
+          pushMessage("🔮 水晶清泉恢復了你的心神、口渴與 20 點體力！");
+        } else {
+          pushMessage(`水晶祭壇正在蓄能中（還需約 ${Math.ceil(mysticBlessingCooldown)} 秒）。`);
+        }
         return;
       }
 
@@ -4969,16 +4637,18 @@ export default function Forest99Nights3D() {
     }
     buyRef.current = buyItem;
 
-    function spawnTracer(origin, endPoint) {
-      const dir = new THREE.Vector3().subVectors(endPoint, origin);
-      const length = dir.length();
+    function spawnTracer(origin, endPoint, color = 0x5fd8ff, duration = 0.18) {
+      _tracerDir.subVectors(endPoint, origin);
+      const length = _tracerDir.length();
       if (length < 0.05) return;
-      const mat = new THREE.MeshBasicMaterial({ color: 0x5fd8ff, transparent: true, opacity: 0.9 });
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, length, 6), mat);
-      mesh.position.copy(origin).addScaledVector(dir, 0.5);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 });
+      const mesh = new THREE.Mesh(shared.geo.tracerUnit, mat);
+      mesh.scale.set(1, length, 1);
+      mesh.position.copy(origin).addScaledVector(_tracerDir, 0.5);
+      _tracerDir.divideScalar(length);
+      mesh.quaternion.setFromUnitVectors(_tracerUp, _tracerDir);
       scene.add(mesh);
-      tracers.push({ mesh, life: 0.18, maxLife: 0.18 });
+      tracers.push({ mesh, life: duration, maxLife: duration });
     }
 
     const HOSTILE_TAG_PAIRS = [
@@ -4990,6 +4660,7 @@ export default function Forest99Nights3D() {
       [hellDemons, "lavademon"],
       [mammoths, "mammoth"],
       [cultKings, "cultking"],
+      [frostTitans, "frosttitan"],
       [sheep, "sheep"],
       [pigs, "pig"],
       [deer, "deer"],
@@ -5036,7 +4707,8 @@ export default function Forest99Nights3D() {
           }
         }
       }
-      spawnTracer(origin, endPoint);
+      spawnTracer(origin, endPoint, world.equipped.frost ? 0x9ef0ff : 0x5fd8ff);
+      if (world.equipped.frost) SFX.frost();
       return { target, targetList, targetTag };
     }
 
@@ -5362,6 +5034,7 @@ export default function Forest99Nights3D() {
         scan(hellDemons, "lavademon");
         scan(mammoths, "mammoth");
         scan(cultKings, "cultking");
+        scan(frostTitans, "frosttitan");
         scan(sheep, "sheep");
         scan(pigs, "pig");
         scan(deer, "deer");
@@ -5388,8 +5061,15 @@ export default function Forest99Nights3D() {
         );
         return;
       }
+      const mageMult =
+        world.playerClass === "mage" && (world.equipped.frost || world.weaponEnchants[world.equipped.key]) ? 1.25 : 1;
+      const finalDmg = (dmgOverride != null ? dmgOverride : world.equipped.dmg) * world.classDmgMult * mageMult;
+
       if (targetTag === "companion") {
-        target.hp -= (dmgOverride != null ? dmgOverride : world.equipped.dmg) * world.classDmgMult;
+        target.hp -= finalDmg;
+        if (world.equipped.lifesteal) {
+          stats.health = Math.min(world.maxHealth, stats.health + world.equipped.lifesteal);
+        }
         SFX.hit();
         if (target.hp <= 0) {
           disposeMesh(target.mesh);
@@ -5416,8 +5096,39 @@ export default function Forest99Nights3D() {
         }
         return;
       }
-      target.hp -= (dmgOverride != null ? dmgOverride : world.equipped.dmg) * world.classDmgMult;
+      target.hp -= finalDmg;
       SFX.hit();
+      // v98 吸血鐮刀：每次命中回血
+      if (world.equipped.lifesteal) {
+        stats.health = Math.min(world.maxHealth, stats.health + world.equipped.lifesteal);
+      }
+      // v98 冰霜法杖：減速冰凍敵人 3 秒
+      if (world.equipped.frost) {
+        target.slowTimer = Math.max(target.slowTimer || 0, 3.0);
+      }
+      // v98 雷電戰斧：連鎖閃電攻擊周圍敵人
+      if (world.equipped.thunder) {
+        SFX.thunder();
+        const originPos = target.mesh.position.clone();
+        originPos.y += 1.0;
+        let chains = 0;
+        const thunderLists = [wolves, cultists, alphas, polarBears, lavaDemons, hellDemons, mammoths, cultKings, frostTitans, skeletons, zombies, monsterVerities];
+        thunderLists.forEach((lst) => {
+          lst.forEach((other) => {
+            if (other === target || other.fleeing || chains >= 4) return;
+            const dx = other.mesh.position.x - target.mesh.position.x;
+            const dz = other.mesh.position.z - target.mesh.position.z;
+            if (dx * dx + dz * dz <= 30.25) {
+              other.hp -= 4.5 * world.classDmgMult;
+              const endP = other.mesh.position.clone();
+              endP.y += 1.0;
+              spawnTracer(originPos, endP, 0xffe45e, 0.26);
+              chains += 1;
+            }
+          });
+        });
+        if (chains > 0) pushMessage(`⚡ 連鎖閃電劈中了周圍 ${chains} 隻敵人！`);
+      }
       if (world.weaponEnchants[world.equipped.key] && !isFireImmune) {
         target.burning = 3;
         target.burnTick = target.burnTick || 0;
@@ -5464,6 +5175,16 @@ export default function Forest99Nights3D() {
           spawnMeatPickup(target.mesh.position, meatAmt);
           stats.gems += 2;
           pushMessage(`擊倒了邪教王！掉落了 ${meatAmt} 塊生肉與 2 顆紅色寶石。`);
+        } else if (targetTag === "frosttitan") {
+          stats.gems += 3;
+          stats.coins += 1;
+          world.armor.chest = { ...ARMORS.frostarmor };
+          world.armorEnchants.chest = 0;
+          if (!world.owned.includes("froststaff")) world.owned.push("froststaff");
+          updateBodyArmor();
+          SFX.win();
+          pushMessage("❄️ 擊敗了冰霜巨像 Boss！獲得 3 顆紅寶石、1 枚藍金幣、冰霜戰甲與冰霜法杖！");
+          veritySay("天啊！！你真的打倒冰霜巨像了！超級無敵強！");
         } else if (targetTag === "sheep") {
           const meatAmt = Math.round(rand(1, 3));
           spawnMeatPickup(target.mesh.position, meatAmt);
@@ -5506,6 +5227,8 @@ export default function Forest99Nights3D() {
             ? "擊中了長毛象，牠憤怒地咆哮。"
             : targetTag === "cultking"
             ? "擊中了邪教王，牠發出恐怖的咆哮。"
+            : targetTag === "frosttitan"
+            ? "❄️ 擊中了冰霜巨像，冰晶四散！"
             : targetTag === "sheep"
             ? "擊中了一隻羊。"
             : targetTag === "pig"
@@ -5560,15 +5283,17 @@ export default function Forest99Nights3D() {
       pushMessage(msg);
     }
 
-    function updateHostileAI(list, contactRange, dt, attackMsg, repelFromFire) {
+    function updateHostileAI(list, contactRange, dt, attackMsg, repelFromFire, chillHit) {
       list.forEach((e) => {
+        if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
+        const slowMult = e.slowTimer > 0 ? 0.45 : 1;
         const dir = _hostileDir.subVectors(rig.position, e.mesh.position);
         dir.y = 0;
         const dist = dir.length();
         if (e.fleeing) dir.negate();
         if (dist > 0.01) dir.normalize();
         if (!e.fleeing && dist > contactRange) {
-          e.mesh.position.addScaledVector(dir, e.speed * dt);
+          e.mesh.position.addScaledVector(dir, e.speed * slowMult * dt);
         } else if (e.fleeing) {
           e.mesh.position.addScaledVector(dir, e.speed * 1.4 * dt);
         }
@@ -5607,6 +5332,12 @@ export default function Forest99Nights3D() {
               );
               stats.health -= e.dmg * (1 - totalReduce);
               stats.sanity -= 3;
+              if (chillHit) world.coldTime += 3;
+              // v98 冰霜戰甲反傷減速
+              if (world.armor.chest && world.armor.chest.frostThorns) {
+                e.hp -= 2.5;
+                e.slowTimer = Math.max(e.slowTimer || 0, 2.5);
+              }
               SFX.hurt();
               pushMessage(attackMsg);
             }
@@ -5697,12 +5428,15 @@ export default function Forest99Nights3D() {
           },
           playerName: playerNameRef.current,
           caveChestOpened: caveChestOpened,
+          mysticGiftClaimed: mysticGiftClaimed,
           carryingWater: world.carryingWater,
           hasElytra: world.hasElytra,
           structures: [
             ...walls.map((w) => ({ type: "wall", x: w.mesh.position.x, z: w.mesh.position.z, rotY: w.mesh.rotation.y })),
             ...spikes.map((s) => ({ type: "spike", x: s.mesh.position.x, z: s.mesh.position.z, rotY: s.mesh.rotation.y })),
             ...towers.map((t) => ({ type: "tower", x: t.mesh.position.x, z: t.mesh.position.z, rotY: t.mesh.rotation.y })),
+            ...totems.map((t) => ({ type: "totem", x: t.mesh.position.x, z: t.mesh.position.z, rotY: t.mesh.rotation.y })),
+            ...beacons.map((b) => ({ type: "beacon", x: b.mesh.position.x, z: b.mesh.position.z, rotY: b.mesh.rotation.y })),
             ...cauldrons.map((c) => ({
               type: "cauldron",
               x: c.mesh.position.x,
@@ -5768,7 +5502,7 @@ export default function Forest99Nights3D() {
         stats.roastedMeat = save.stats.roastedMeat || 0;
         stats.ribs = save.stats.ribs || 0;
       }
-      // 還原玩家蓋過的建築（圍牆、尖刺陷阱、箭塔、大鍋）
+      // 還原玩家蓋過的建築（含 v98 治療圖騰、營火燈塔）
       if (Array.isArray(save.structures)) {
         save.structures.forEach((s) => {
           const builder = structureBuilders[s.type];
@@ -5780,6 +5514,8 @@ export default function Forest99Nights3D() {
           if (s.type === "wall") walls.push({ mesh, cooldown: 0 });
           else if (s.type === "spike") spikes.push({ mesh, cooldown: 0 });
           else if (s.type === "tower") towers.push({ mesh, cooldown: 0 });
+          else if (s.type === "totem") totems.push({ mesh, cooldown: 0 });
+          else if (s.type === "beacon") beacons.push({ mesh, cooldown: 0 });
           else if (s.type === "cauldron") {
             cauldrons.push({ mesh, hasWater: !!s.hasWater });
             const liquid = mesh.getObjectByName("liquid");
@@ -5791,6 +5527,7 @@ export default function Forest99Nights3D() {
       world.hasElytra = !!save.hasElytra;
       elytraGroup.visible = world.hasElytra;
       caveChestOpened = !!save.caveChestOpened;
+      mysticGiftClaimed = !!save.mysticGiftClaimed;
       if (caveChestOpened) {
         const lid = caveChestMesh.children[1];
         if (lid) lid.rotation.x = -1.1;
@@ -5812,6 +5549,7 @@ export default function Forest99Nights3D() {
       clearPolarBears();
       clearLavaDemons();
       clearCultKings();
+      clearFrostTitans();
       merchantMesh.visible = false;
       setShopOpen(false);
       world.phase = "night";
@@ -5829,6 +5567,10 @@ export default function Forest99Nights3D() {
       if (isBloodMoon) spawnAlpha();
       spawnPolarBears(2 + (isBloodMoon ? 1 : 0));
       spawnLavaDemons(2 + (isBloodMoon ? 1 : 0));
+      if (world.night % FROST_TITAN_INTERVAL === 0) {
+        spawnFrostTitan();
+        veritySay(`❄️ 警報！第 ${world.night} 夜的新 Boss「冰霜巨像」從北方現身了！打倒牠有超棒的獎勵！`);
+      }
       if (isBloodMoon) {
         [wolves, cultists, alphas, polarBears, lavaDemons].forEach((list) => {
           list.forEach((e) => {
@@ -5840,6 +5582,8 @@ export default function Forest99Nights3D() {
         });
         spawnCultKing();
         pushMessage(`第 ${world.night} 夜——血月升起！怪物變得又多又強，邪教王也出現了……`);
+      } else if (world.night % FROST_TITAN_INTERVAL === 0) {
+        pushMessage(`第 ${world.night} 夜——暴風雪席捲森林，巨大的「冰霜巨像 Boss」登場了！`);
       } else {
         pushMessage(
           world.unlit
@@ -5852,7 +5596,9 @@ export default function Forest99Nights3D() {
     function beginDay() {
       SFX.dayStart();
       monsterVerities.forEach((mv) => (mv.fleeing = true));
-      if (world.night % 3 === 0) {
+      if (world.night % FROST_TITAN_INTERVAL === 0) {
+        veritySay(`❄️ 今天是第 ${world.night} 天，今晚會有「冰霜巨像 Boss」登場！快準備冰霜法杖、雷電戰斧或治療圖騰！`);
+      } else if (world.night % 3 === 0) {
         veritySay(`⚠️ 今天是第 ${world.night} 天，今晚怪物版的 Verity 會來吃你！趕快準備好武器、盾牌和營火！`);
       } else if (world.night % 3 === 2) {
         veritySay("明天晚上，怪物版的 Verity 就要來了，今天先把東西準備好喔！");
@@ -5867,6 +5613,7 @@ export default function Forest99Nights3D() {
       polarBears.forEach((p) => (p.fleeing = true));
       lavaDemons.forEach((d) => (d.fleeing = true));
       cultKings.forEach((c) => (c.fleeing = true));
+      frostTitans.forEach((ft) => (ft.fleeing = true));
       merchantMesh.visible = true;
       world.phase = "day";
       world.phaseLeft = DAY_SECONDS;
@@ -5880,7 +5627,19 @@ export default function Forest99Nights3D() {
 
     /* ----- 鍵盤輸入（桌面）----- */
     const onKeyDown = (e) => {
-      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      if (e.key === "Escape") {
+        if (placing) {
+          cancelPlacing();
+          return;
+        }
+        if (modalOpenRef.current) {
+          closeAllModalsRef.current();
+          SFX.close();
+          return;
+        }
+      }
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
+      if (modalOpenRef.current) return;
       const k = e.key.toLowerCase();
       keys.add(k);
       if (k === "e") interact();
@@ -5888,18 +5647,29 @@ export default function Forest99Nights3D() {
       if (k === "f" && !e.repeat) attackPress();
       if (k === "q") cycleWeapon();
       if (k === "v") toggleView();
+      // v98 數字鍵 1~9 秒換武器
+      if (k >= "1" && k <= "9") {
+        const idx = Number(k) - 1;
+        if (world.owned[idx]) equipRef.current(world.owned[idx]);
+      }
       if (k === " ") {
         e.preventDefault();
         jump();
       }
     };
     const onKeyUp = (e) => {
-      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) return;
       if (e.key.toLowerCase() === "f") attackRelease();
       keys.delete(e.key.toLowerCase());
     };
+    const onWindowBlur = () => {
+      keys.clear();
+      isDragging = false;
+      world.charging = false;
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onWindowBlur);
 
     /* ----- 滑鼠（桌面）：拖曳環視 + 點擊攻擊，不依賴瀏覽器的指標鎖定 -----
        (某些頁面/沙盒環境會擋掉 Pointer Lock API，導致滑鼠完全轉不動；
@@ -5910,7 +5680,7 @@ export default function Forest99Nights3D() {
     let dragStartTime = 0;
 
     const onCanvasMouseDown = (e) => {
-      if (introPlaying || isTouch) return;
+      if (introPlaying || isTouch || modalOpenRef.current) return;
       try {
         mount.focus({ preventScroll: true });
       } catch (err) {
@@ -5940,7 +5710,7 @@ export default function Forest99Nights3D() {
     document.addEventListener("mouseup", onDocMouseUp);
 
     const onMouseMove = (e) => {
-      if (introPlaying) return;
+      if (introPlaying || modalOpenRef.current) return;
       if (document.pointerLockElement === renderer.domElement) {
         rig.rotation.y -= e.movementX * 0.0022;
         camera.rotation.x -= e.movementY * 0.0022;
@@ -6111,8 +5881,7 @@ export default function Forest99Nights3D() {
 
     /* ----- 開始遊戲（修正：不依賴滑鼠鎖定成功與否）----- */
     function toggleMute() {
-      world.muted = !world.muted;
-      if (masterGain) masterGain.gain.value = world.muted ? 0 : 0.55;
+      audioSys.setMuted(!world.muted);
       ensureAudio();
       pushMessage(world.muted ? "音效已關閉。" : "音效已開啟。");
     }
@@ -6126,10 +5895,13 @@ export default function Forest99Nights3D() {
       introT = 0;
       camera.position.copy(introStart);
       camera.rotation.x = introStartRotX;
-      // 玩家可能在點擊開始前才輸入名字，這裡重新畫一次名牌貼圖，確保顯示的是最新輸入的名字
+      // 玩家可能在點擊開始前才輸入名字，這裡安全釋放舊貼圖並重新畫一次名牌
+      const oldMap = playerNameTag.material.map;
       const freshTag = createNameSprite(playerNameRef.current, "#e2984a");
       playerNameTag.material.map = freshTag.material.map;
       playerNameTag.material.needsUpdate = true;
+      if (oldMap) oldMap.dispose();
+      freshTag.material.dispose();
       // 確保鍵盤事件會進到這個畫面，而不是停留在外層頁面上
       try {
         mount.focus({ preventScroll: true });
@@ -6191,23 +5963,32 @@ export default function Forest99Nights3D() {
       for (let i = 0; i < walls.length; i++) pushOutOfBox(pos, r, walls[i].mesh, 1.2, 0.11);
       for (let i = 0; i < spikes.length; i++) pushOutOfBox(pos, r, spikes[i].mesh, 0.55, 0.55);
       for (let i = 0; i < towers.length; i++) pushOutOfBox(pos, r, towers[i].mesh, 0.3, 0.3);
+      for (let i = 0; i < totems.length; i++) pushOutOfBox(pos, r, totems[i].mesh, 0.4, 0.4);
+      for (let i = 0; i < beacons.length; i++) pushOutOfBox(pos, r, beacons[i].mesh, 0.45, 0.45);
     }
+    // 效能優化：預先配置碰撞群組與敵對列表，避免每幀重新建立陣列
+    const STRUCTURE_COLLISION_GROUPS = [
+      [wolves, 0.5], [cultists, 0.4], [alphas, 0.7], [polarBears, 0.8], [lavaDemons, 0.5],
+      [hellDemons, 0.5], [mammoths, 1.2], [cultKings, 0.6], [frostTitans, 1.0], [skeletons, 0.4], [zombies, 0.4], [monsterVerities, 0.8],
+      [deer, 0.4], [sheep, 0.4], [pigs, 0.4], [companions, 0.35],
+    ];
+    const ALL_HOSTILE_LISTS = [
+      wolves, cultists, alphas, polarBears, lavaDemons, hellDemons, mammoths, cultKings, frostTitans, skeletons, zombies, monsterVerities,
+    ];
     function applyStructureCollisions() {
-      if (walls.length === 0 && spikes.length === 0 && towers.length === 0) return;
-      const groups = [
-        [wolves, 0.5], [cultists, 0.4], [alphas, 0.7], [polarBears, 0.8], [lavaDemons, 0.5],
-        [hellDemons, 0.5], [mammoths, 1.2], [cultKings, 0.6], [skeletons, 0.4], [zombies, 0.4], [monsterVerities, 0.8],
-        [deer, 0.4], [sheep, 0.4], [pigs, 0.4], [companions, 0.35],
-      ];
-      groups.forEach(([list, r]) => {
+      if (walls.length === 0 && spikes.length === 0 && towers.length === 0 && totems.length === 0 && beacons.length === 0) return;
+      for (let g = 0; g < STRUCTURE_COLLISION_GROUPS.length; g++) {
+        const list = STRUCTURE_COLLISION_GROUPS[g][0];
+        const r = STRUCTURE_COLLISION_GROUPS[g][1];
         for (let i = 0; i < list.length; i++) resolveStructureCollision(list[i].mesh.position, r);
-      });
+      }
       if (!world.spectator && !(jumpOffset > 2.5)) resolveStructureCollision(rig.position, 0.35);
     }
 
     function endGame(cause, win) {
       world.ended = true;
       clearWolves();
+      clearFrostTitans();
       clearSave();
       if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
       if (win) {
@@ -6240,10 +6021,22 @@ export default function Forest99Nights3D() {
     }
     chooseSpectatorRef.current = chooseSpectator;
 
+    let fpsFrames = 0;
+    let fpsAccum = 0;
+    let currentFps = 60;
+
     function tick(now) {
       raf = requestAnimationFrame(tick);
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const rawDt = (now - lastTime) / 1000;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
       lastTime = now;
+      fpsFrames += 1;
+      fpsAccum += Math.min(rawDt, 0.25);
+      if (fpsAccum >= 0.5) {
+        currentFps = Math.round(fpsFrames / fpsAccum);
+        fpsFrames = 0;
+        fpsAccum = 0;
+      }
       if (world.ended) {
         renderer.render(scene, camera);
         return;
@@ -6271,6 +6064,7 @@ export default function Forest99Nights3D() {
           world.phaseLeft -= dt;
         }
         if (fishCooldown > 0) fishCooldown = Math.max(0, fishCooldown - dt);
+        if (mysticBlessingCooldown > 0) mysticBlessingCooldown = Math.max(0, mysticBlessingCooldown - dt);
 
         // 近戰武器揮動動畫（上下擺動），盾牌則是往前舉起防禦
         if (world.equipped.block) {
@@ -6296,11 +6090,12 @@ export default function Forest99Nights3D() {
           heldWeaponMesh.rotation.x = 0.15;
         }
 
-        // 射線特效淡出
+        // 射線特效淡出（修正 GPU 材質洩漏）
         for (let i = tracers.length - 1; i >= 0; i--) {
           const t = tracers[i];
           t.life -= dt;
           if (t.life <= 0) {
+            disposeMesh(t.mesh);
             scene.remove(t.mesh);
             tracers.splice(i, 1);
           } else {
@@ -6572,7 +6367,9 @@ export default function Forest99Nights3D() {
         const dayT = world.phase === "day" ? 1 : 0;
         inHellZone = Math.hypot(rig.position.x - HELL_ZONE.x, rig.position.z - HELL_ZONE.z) < HELL_ZONE.radius + 25;
         inCaveZone = Math.hypot(rig.position.x - CAVE_ZONE.x, rig.position.z - CAVE_ZONE.z) < CAVE_ZONE.radius + 25;
+        const curBiome = world.inLobby ? "" : biomeOf(rig.position.x, rig.position.z);
         let targetFog = dayT ? DAY_FOG : NIGHT_FOG;
+        if (curBiome === "mystic" && !inHellZone && !inCaveZone) targetFog = MYSTIC_FOG;
         if (world.bloodMoon && world.phase === "night") targetFog = BLOOD_FOG;
         if (inHellZone) targetFog = HELL_FOG;
         if (inCaveZone) targetFog = CAVE_FOG;
@@ -6581,6 +6378,23 @@ export default function Forest99Nights3D() {
         scene.background.lerp(targetFog, dt * 1.2);
         ambient.intensity += ((dayT ? 0.9 : 0.32) - ambient.intensity) * dt * 1.2;
         sun.intensity += ((dayT ? 1.1 : 0.03) - sun.intensity) * dt * 1.2;
+
+        // v98 水晶祭壇懸浮動畫
+        const mysticCore = mysticAltarMesh.getObjectByName("mysticCore");
+        if (mysticCore) {
+          mysticCore.rotation.y += dt * 1.4;
+          mysticCore.position.y = 2.05 + Math.sin(world.elapsed * 2.5) * 0.14;
+        }
+        const mysticRing = mysticAltarMesh.getObjectByName("mysticRing");
+        if (mysticRing) mysticRing.rotation.z -= dt * 1.1;
+
+        // v98 水晶皇冠與法師心神緩慢回復
+        if (world.armor.helmet && world.armor.helmet.sanityRegen) {
+          stats.sanity = clamp(stats.sanity + world.armor.helmet.sanityRegen * dt, 0, 100);
+        }
+        if (world.playerClass === "mage") {
+          stats.sanity = clamp(stats.sanity + 0.8 * dt, 0, 100);
+        }
 
         if (world.phase === "night") {
           if (world.unlit) {
@@ -6608,7 +6422,6 @@ export default function Forest99Nights3D() {
         }
 
         // 雪地待太久會失溫：待超過一段時間會出現警示條，警示條見底就開始扣血
-        const curBiome = world.inLobby ? "" : biomeOf(rig.position.x, rig.position.z);
         if (curBiome === "cold" && !inHellZone) {
           world.coldTime += dt;
         } else {
@@ -6633,64 +6446,138 @@ export default function Forest99Nights3D() {
         updateHostileAI(hellDemons, 2.0, dt, "地獄裡的熔岩惡魔打了過來！");
         updateHostileAI(mammoths, 2.5, dt, "長毛象用象牙撞了過來！");
         updateHostileAI(cultKings, 2.3, dt, "邪教王揮出恐怖的一擊！");
+        updateHostileAI(frostTitans, 2.7, dt, "❄️ 冰霜巨像的寒冰重拳砸了下來！", false, true);
         updateHostileAI(skeletons, 1.8, dt, "骷髏揮劍砍了過來！");
         updateHostileAI(zombies, 1.9, dt, "殭屍的雙手抓了過來！");
         updateHostileAI(monsterVerities, 2.2, dt, "怪物版 Verity 張開大嘴，一口咬了下來！");
 
+        frostTitans.forEach((ft) => {
+          const halo = ft.mesh.getObjectByName("frostHalo");
+          if (halo) halo.rotation.z += dt * 1.8;
+        });
+
         // 建造模式：更新綠色預覽位置
         if (placing) updateGhostPosition();
 
-        // 玩家建造的防禦設施
-        const allHostileLists = [wolves, cultists, alphas, polarBears, lavaDemons, hellDemons, mammoths, cultKings, skeletons, zombies, monsterVerities];
-        walls.forEach((w) => {
-          allHostileLists.forEach((list) => {
-            list.forEach((e) => {
-              if (e.fleeing) return;
-              const d = e.mesh.position.distanceTo(w.mesh.position);
-              if (d < 1.6 && d > 0.001) {
-                const away = _wallPush.subVectors(e.mesh.position, w.mesh.position);
-                away.y = 0;
-                away.normalize();
-                e.mesh.position.addScaledVector(away, (1.6 - d) * 2 * dt);
+        // 玩家建造的防禦設施（效能優化：使用預配置陣列＋平方距離快篩，並支援工程師 +50% 傷害）
+        const allHostileLists = ALL_HOSTILE_LISTS;
+        const engMult = world.playerClass === "engineer" ? 1.5 : 1;
+        for (let wi = 0; wi < walls.length; wi++) {
+          const wp = walls[wi].mesh.position;
+          for (let li = 0; li < allHostileLists.length; li++) {
+            const list = allHostileLists[li];
+            for (let ei = 0; ei < list.length; ei++) {
+              const e = list[ei];
+              if (e.fleeing) continue;
+              const dx = e.mesh.position.x - wp.x;
+              const dz = e.mesh.position.z - wp.z;
+              const dSq = dx * dx + dz * dz;
+              if (dSq < 2.56 && dSq > 1e-6) {
+                const d = Math.sqrt(dSq);
+                const push = ((1.6 - d) * 2 * dt) / d;
+                e.mesh.position.x += dx * push;
+                e.mesh.position.z += dz * push;
               }
-            });
-          });
-        });
-        spikes.forEach((s) => {
+            }
+          }
+        }
+        for (let si = 0; si < spikes.length; si++) {
+          const s = spikes[si];
           s.cooldown -= dt;
-          if (s.cooldown > 0) return;
+          if (s.cooldown > 0) continue;
           let hit = false;
-          allHostileLists.forEach((list) => {
-            list.forEach((e) => {
-              if (e.fleeing) return;
-              if (e.mesh.position.distanceTo(s.mesh.position) < 1.3) {
-                e.hp -= 1;
+          const sp = s.mesh.position;
+          for (let li = 0; li < allHostileLists.length; li++) {
+            const list = allHostileLists[li];
+            for (let ei = 0; ei < list.length; ei++) {
+              const e = list[ei];
+              if (e.fleeing) continue;
+              const dx = e.mesh.position.x - sp.x;
+              const dz = e.mesh.position.z - sp.z;
+              if (dx * dx + dz * dz < 1.69) {
+                e.hp -= 1 * engMult;
                 hit = true;
               }
-            });
-          });
+            }
+          }
           if (hit) s.cooldown = 1.0;
-        });
-        towers.forEach((t) => {
+        }
+        for (let ti = 0; ti < towers.length; ti++) {
+          const t = towers[ti];
           t.cooldown -= dt;
-          if (t.cooldown > 0) return;
+          if (t.cooldown > 0) continue;
           let closest = null;
-          let closestDist = 9;
-          allHostileLists.forEach((list) => {
-            list.forEach((e) => {
-              if (e.fleeing) return;
-              const d = e.mesh.position.distanceTo(t.mesh.position);
-              if (d < closestDist) {
-                closestDist = d;
+          let closestDistSq = 81; // 9^2
+          const tp = t.mesh.position;
+          for (let li = 0; li < allHostileLists.length; li++) {
+            const list = allHostileLists[li];
+            for (let ei = 0; ei < list.length; ei++) {
+              const e = list[ei];
+              if (e.fleeing) continue;
+              const dx = e.mesh.position.x - tp.x;
+              const dz = e.mesh.position.z - tp.z;
+              const dSq = dx * dx + dz * dz;
+              if (dSq < closestDistSq) {
+                closestDistSq = dSq;
                 closest = e;
               }
-            });
-          });
-          if (closest) {
-            closest.hp -= 2;
-            t.cooldown = 1.4;
+            }
           }
-        });
+          if (closest) {
+            closest.hp -= 2 * engMult;
+            t.cooldown = 1.4;
+            // v98 箭塔視覺光箭與音效
+            const fromP = _wanderAway.set(tp.x, 2.55, tp.z);
+            const toP = _wanderToTarget.set(closest.mesh.position.x, 1.1, closest.mesh.position.z);
+            spawnTracer(fromP, toP, 0xffd166, 0.16);
+            SFX.bowFire();
+          }
+        }
+        // v98 治療圖騰：範圍 6m 內回血、回心神、驅寒，並幫同伴回血
+        for (let i = 0; i < totems.length; i++) {
+          const t = totems[i];
+          const orb = t.mesh.getObjectByName("totemOrb");
+          if (orb) orb.rotation.y += dt * 2.2;
+          const dx = rig.position.x - t.mesh.position.x;
+          const dz = rig.position.z - t.mesh.position.z;
+          if (dx * dx + dz * dz <= 36) {
+            stats.health = Math.min(world.maxHealth, stats.health + 2.8 * dt);
+            stats.sanity = clamp(stats.sanity + 2.2 * dt, 0, 100);
+            world.coldTime = Math.max(0, world.coldTime - dt * 4);
+          }
+          for (let ci = 0; ci < companions.length; ci++) {
+            const c = companions[ci];
+            const cdx = c.mesh.position.x - t.mesh.position.x;
+            const cdz = c.mesh.position.z - t.mesh.position.z;
+            if (cdx * cdx + cdz * cdz <= 36) {
+              c.hp = Math.min(c.maxHp, c.hp + 2.5 * dt);
+            }
+          }
+        }
+        // v98 營火燈塔：範圍 9m 內保護心神並減緩靠近的怪物
+        for (let i = 0; i < beacons.length; i++) {
+          const b = beacons[i];
+          const core = b.mesh.getObjectByName("beaconCore");
+          if (core) core.rotation.y += dt * 1.8;
+          const bp = b.mesh.position;
+          const pdx = rig.position.x - bp.x;
+          const pdz = rig.position.z - bp.z;
+          if (pdx * pdx + pdz * pdz <= 81) {
+            stats.sanity = clamp(stats.sanity + 1.5 * dt, 0, 100);
+          }
+          for (let li = 0; li < allHostileLists.length; li++) {
+            const list = allHostileLists[li];
+            for (let ei = 0; ei < list.length; ei++) {
+              const e = list[ei];
+              if (e.fleeing) continue;
+              const edx = e.mesh.position.x - bp.x;
+              const edz = e.mesh.position.z - bp.z;
+              if (edx * edx + edz * edz <= 64) {
+                e.slowTimer = Math.max(e.slowTimer || 0, 0.4);
+              }
+            }
+          }
+        }
         // 火焰附魔造成的燃燒傷害 / 毒長矛造成的中毒傷害
         allHostileLists.forEach((list) => {
           list.forEach((e) => {
@@ -7146,6 +7033,8 @@ export default function Forest99Nights3D() {
           } else if (cauldrons.some((c) => rig.position.distanceTo(c.mesh.position) < 3)) {
             const c = cauldrons.find((c) => rig.position.distanceTo(c.mesh.position) < 3);
             prompt = !c.hasWater ? (world.carryingWater ? "把水倒進大鍋" : "大鍋是空的，先去打水") : stats.meat < 1 ? "沒有生肉可以煮湯" : "把生肉丟進大鍋煮湯";
+          } else if (rig.position.distanceTo(mysticAltarMesh.position) < 4.8) {
+            prompt = !mysticGiftClaimed ? "領取水晶祭壇祝福與裝備" : mysticBlessingCooldown <= 0 ? "使用水晶清泉恢復狀態" : "水晶祭壇蓄能中";
           } else if (workbenchDist < 3.4) {
             prompt = "使用工作台";
           } else if (enchantDist < 3.6) {
@@ -7193,8 +7082,32 @@ export default function Forest99Nights3D() {
             });
           }
         }
+        const biomeKey = world.pvp
+          ? "pvp"
+          : world.inLobby
+          ? "lobby"
+          : inHellZone
+          ? "hell"
+          : inCaveZone
+          ? "cave"
+          : biomeOf(rig.position.x, rig.position.z);
+        const dirs = ["北", "東北", "東", "東南", "南", "西南", "西", "西北"];
+        const cfAng = ((Math.atan2(-rig.position.x, rig.position.z) * 180) / Math.PI + 360) % 360;
+        const activeBoss =
+          frostTitans.find((b) => !b.fleeing) ||
+          cultKings.find((b) => !b.fleeing) ||
+          monsterVerities.find((b) => !b.fleeing) ||
+          null;
+        const bossName = activeBoss
+          ? frostTitans.includes(activeBoss)
+            ? "❄️ 冰霜巨像 Boss"
+            : cultKings.includes(activeBoss)
+            ? "🩸 邪教王 Boss"
+            : "😈 怪物版 Verity"
+          : "";
         setHud({
           health: stats.health,
+          maxHealth: world.maxHealth,
           sanity: stats.sanity,
           thirst: stats.thirst,
           wood: stats.wood,
@@ -7207,7 +7120,7 @@ export default function Forest99Nights3D() {
           weaponName: world.equipped.name,
           weaponDmg: world.equipped.dmg,
           weaponKey: world.equipped.key,
-          owned: world.owned,
+          owned: world.owned.slice(),
           armor: {
             helmet: world.armor.helmet ? world.armor.helmet.name : "",
             chest: world.armor.chest ? world.armor.chest.name : "",
@@ -7243,10 +7156,17 @@ export default function Forest99Nights3D() {
             const dx = CAVE_POS.x - rig.position.x;
             const dz = CAVE_POS.z - rig.position.z;
             const ang = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
-            const dirs = ["北", "東北", "東", "東南", "南", "西南", "西", "西北"];
             return dirs[Math.round(ang / 45) % 8];
           })(),
           caveDist: Math.round(Math.hypot(CAVE_POS.x - rig.position.x, CAVE_POS.z - rig.position.z)),
+          biomeKey,
+          biomeLabel: (BIOME_LABELS[biomeKey] || BIOME_LABELS.clearing).zh,
+          campfireDist: Math.round(Math.hypot(rig.position.x, rig.position.z)),
+          campfireBearing: dirs[Math.round(cfAng / 45) % 8],
+          bossName,
+          bossHp: activeBoss ? Math.max(0, activeBoss.hp) : 0,
+          bossMaxHp: activeBoss ? activeBoss.maxHp || Math.max(activeBoss.hp, 20) : 1,
+          fps: currentFps,
           muted: world.muted,
         });
       }
@@ -7270,6 +7190,7 @@ export default function Forest99Nights3D() {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("mousemove", onMouseMove);
       renderer.domElement.removeEventListener("mousedown", onCanvasMouseDown);
@@ -7313,6 +7234,9 @@ export default function Forest99Nights3D() {
         }
       }
       if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+      audioSys.dispose();
+      disposeMesh(scene);
+      shared.disposeAll();
       renderer.dispose();
       if (mount.contains(renderer.domElement)) mount.removeChild(renderer.domElement);
     };
@@ -7322,924 +7246,102 @@ export default function Forest99Nights3D() {
 
   if (screen === "title") {
     return (
-      <div className="app title-screen">
-        <Styles />
-        <button
-          className="lang-toggle"
-          onClick={() => setLang((l) => (l === "zh" ? "en" : "zh"))}
-        >
-          {lang === "zh" ? "中 / EN" : "EN / 中"}
-        </button>
-        <div className="title-content">
-          <div className="title-eyebrow">{L("生 存 九 十 九 夜　·　3D 探索版", "SURVIVE 99 NIGHTS · 3D EDITION")}</div>
-          <h1 className="title-heading">{L("森林 99 夜", "Forest 99 Nights")}</h1>
-          <p className="title-desc">
-            {L(
-              "白天在林間探索，撿柴、採食、找武器；入夜後守著篝火，擊退逼近的狼群。",
-              "Explore by day for wood, food and weapons; defend your campfire from wolves at night."
-            )}
-          </p>
-          <div className="controls-box">
-            {isTouch ? (
-              <>
-                <div><b>{L("左下搖桿", "Left joystick")}</b> {L("移動（推到底＝衝刺，消耗食物）", "Move (push to edge to sprint, uses food)")}</div>
-                <div><b>{L("右下按鈕", "Bottom-right buttons")}</b> {L("換武器／視角／拾取／攻擊／跳躍／蹲下", "Switch weapon / view / pickup / attack / jump / crouch")}</div>
-                <div>{L("點擊畫面開始遊戲", "Tap the screen to start")}</div>
-              </>
-            ) : (
-              <>
-                <div><b>WASD</b> {L("移動", "Move")}　<b>{L("按住滑鼠拖曳", "Hold & drag mouse")}</b> {L("環視（或方向鍵）", "Look around (or arrow keys)")}</div>
-                <div><b>Shift</b> {L("衝刺（耗食物）", "Sprint (uses food)")}　<b>{L("空白鍵", "Space")}</b> {L("跳躍", "Jump")}　<b>C</b> {L("蹲下", "Crouch")}</div>
-                <div><b>E</b> {L("拾取／採集", "Pickup / Gather")}　<b>Q</b> {L("切換武器", "Switch weapon")}　<b>V</b> {L("第三人稱", "3rd person")}　<b>{L("快速點擊", "Quick click")}</b> {L("攻擊", "Attack")}</div>
-                <div>{L("點擊畫面開始遊戲", "Click the screen to start")}</div>
-              </>
-            )}
-          </div>
-          <button className="btn btn-primary" onClick={newGame}>
-            {L("走進森林", "Enter the Forest")}
-          </button>
-          {hasSave && (
-            <button className="btn btn-secondary" style={{ marginTop: "10px" }} onClick={continueGame}>
-              {L("繼續上次的進度", "Continue Last Save")}
-            </button>
-          )}
-        </div>
-      </div>
+      <TitleScreen
+        lang={lang}
+        setLang={setLang}
+        isTouch={isTouch}
+        hasSave={hasSave}
+        newGame={newGame}
+        continueGame={continueGame}
+        L={L}
+      />
     );
   }
 
   if (screen === "win") {
-    return (
-      <div className="app end-screen win-screen">
-        <Styles />
-        <Sun size={40} className="end-icon" />
-        <div className="title-eyebrow">{L("黎 明 降 臨", "DAWN HAS COME")}</div>
-        <h1 className="title-heading">{L("你活過了第 99 夜", "You survived Night 99")}</h1>
-        <p className="title-desc">{L("天光第一次真正地照進林子，你收拾起行囊，朝森林邊緣走去。", "For the first time, real daylight breaks through the trees. You gather your things and walk toward the forest's edge.")}</p>
-        <button className="btn btn-primary" onClick={newGame}>
-          {L("再挑戰一次", "Play Again")}
-        </button>
-      </div>
-    );
+    return <WinScreen newGame={newGame} L={L} />;
   }
 
   if (screen === "lose") {
-    return (
-      <div className="app end-screen lose-screen">
-        <Styles />
-        <Skull size={40} className="end-icon" />
-        <div className="title-eyebrow">{L("故 事 中 斷", "THE STORY ENDS")}</div>
-        <h1 className="title-heading">{L(`第 ${hud.night} 夜`, `Night ${hud.night}`)}</h1>
-        <p className="title-desc">{deathCause}</p>
-        <button className="btn btn-primary" onClick={newGame}>
-          {L("重新開始", "Restart")}
-        </button>
-      </div>
-    );
+    return <LoseScreen night={hud.night} deathCause={deathCause} newGame={newGame} L={L} />;
   }
 
-  const phasePct = Math.max(
-    0,
-    Math.min(100, (hud.phaseLeft / (hud.phase === "day" ? DAY_SECONDS : NIGHT_SECONDS)) * 100)
-  );
-
   return (
-    <div className="app play-screen">
-      <Styles />
-      <div ref={mountRef} className="canvas-mount" tabIndex={-1} />
-
-      <div className="hud-overlay">
-        {isTouch && <div ref={lookLayerRef} className="touch-look-layer" />}
-
-        <div className="hud-top">
-          <div className="hud-stats">
-            <StatBar icon={Heart} label="體力" value={hud.health} color="#c85a4a" glow={hud.health < 25} />
-            <StatBar icon={Brain} label="心神" value={hud.sanity} color="#7fa3c9" glow={hud.sanity < 25} />
-            <StatBar icon={Droplet} label="口渴" value={hud.thirst} color="#4fa3d9" glow={hud.thirst < 25} />
-            <StatBar icon={TreePine} label="柴薪" value={Math.min(hud.wood, 100)} color="#7a9b5e" />
-            <StatBar icon={Apple} label="食物" value={Math.min(hud.food, 100)} color="#d99a3d" />
-          </div>
-          <div className="hud-night">
-            <div className="night-num">{hud.night}</div>
-            <div className="night-total">/ {TOTAL_NIGHTS} 夜</div>
-            <div className={`phase-badge ${hud.phase}`}>
-              {hud.phase === "day" ? <Sun size={12} /> : <Moon size={12} />}
-              {hud.phase === "day" ? "白晝" : "黑夜"}
-            </div>
-            {hud.bloodMoon && hud.phase === "night" && <div className="bloodmoon-badge">🩸 血月</div>}
-            {hud.spectator && <div className="bloodmoon-badge" style={{ background: "rgba(120,140,170,0.4)", color: "#dbe6f2" }}>👻 隱身觀看模式</div>}
-            {hud.pvp && (
-              <div className="bloodmoon-badge" style={{ background: "rgba(220,60,60,0.38)", color: "#ffd6d6" }}>
-                ⚔️ PVP：還剩 {hud.companionsAlive} 位 NPC
-              </div>
-            )}
-            {hud.caveFound && hud.caveDist > 6 && (
-              <div className="bloodmoon-badge" style={{ background: "rgba(90,200,255,0.3)", color: "#dbf2ff" }}>
-                🕳️ 洞穴在{hud.caveBearing}方 約{hud.caveDist}公尺
-              </div>
-            )}
-            <div className="phase-track">
-              <div className="phase-fill" style={{ width: `${phasePct}%` }} />
-            </div>
-            <button
-              className="inv-toggle"
-              onClick={() => setInvOpen((v) => !v)}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                setInvOpen((v) => !v);
-              }}
-            >
-              <Backpack size={14} />
-              物品欄
-            </button>
-            {invOpen && (
-              <div className="inv-panel">
-                <div className="inv-title">裝備欄</div>
-                {ARMOR_SLOTS.map((slot) => (
-                  <div key={slot} className={`inv-slot ${hud.armor[slot] ? "filled" : ""}`}>
-                    <Shield size={13} />
-                    <span className="inv-slot-label">{SLOT_LABELS[slot]}</span>
-                    <span className="inv-slot-value">{hud.armor[slot] || "空"}</span>
-                  </div>
-                ))}
-                <div className="inv-title" style={{ marginTop: 6 }}>
-                  武器（點名字切換）
-                </div>
-                {hud.owned.map((key) => (
-                  <button
-                    key={key}
-                    className={`inv-slot inv-slot-btn ${key === hud.weaponKey ? "filled" : ""}`}
-                    onClick={() => equipRef.current(key)}
-                    onTouchEnd={(e) => {
-                      e.preventDefault();
-                      equipRef.current(key);
-                    }}
-                  >
-                    <Sword size={13} />
-                    <span className="inv-slot-label">{WEAPONS[key].name}</span>
-                    <span className="inv-slot-value">攻 {WEAPONS[key].dmg}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {!isTouch && !hud.carrying && !hud.spectator && <div className="crosshair" />}
-        {hud.carrying && !hud.spectator && <div className="crosshair-carry" />}
-        {hud.prompt && <div className="prompt">{hud.prompt}</div>}
-
-        <div className="messages">
-          {messages.map((m) => (
-            <div key={m.id} className="msg-line">
-              {m.text}
-            </div>
-          ))}
-        </div>
-
-        <div className="equip-bar">
-          {hud.charge > 0.03 && (
-            <div className="charge-meter">
-              <div className="charge-fill" style={{ width: `${hud.charge * 100}%` }} />
-            </div>
-          )}
-          {hud.verityState === "follow" && (
-            <button
-              className="verity-put-btn"
-              onClick={() => verityRef.current()}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                verityRef.current();
-              }}
-            >
-              😀 放下 Verity (G)
-            </button>
-          )}
-          {hud.canRoast && (
-            <button
-              className="roast-all-btn"
-              onClick={() => roastAllRef.current()}
-              onTouchEnd={(e) => {
-                e.preventDefault();
-                roastAllRef.current();
-              }}
-            >
-              🔥 {L("全部烤熟", "Roast All")} (x{hud.meat})
-            </button>
-          )}
-          {hud.coldWarning && (
-            <div className="cold-meter">
-              <div className="cold-meter-marker" style={{ left: `${hud.coldFrac * 100}%` }} />
-            </div>
-          )}
-          <div className="equip-current">
-            <Sword size={14} />
-            <span>{hud.weaponName}</span>
-            <span className="weapon-dmg">攻 {hud.weaponDmg}</span>
-            {hud.meat > 0 && (
-              <>
-                <span className="equip-sep" />
-                <button
-                  className="meat-chip"
-                  onClick={() => eatMeatRef.current()}
-                  onTouchEnd={(e) => {
-                    e.preventDefault();
-                    eatMeatRef.current();
-                  }}
-                >
-                  <Drumstick size={14} />
-                  生肉 x{hud.meat}
-                </button>
-              </>
-            )}
-            {hud.soup > 0 && (
-              <>
-                <span className="equip-sep" />
-                <button
-                  className="meat-chip"
-                  onClick={() => drinkSoupRef.current()}
-                  onTouchEnd={(e) => {
-                    e.preventDefault();
-                    drinkSoupRef.current();
-                  }}
-                >
-                  🍲 {L("熱湯", "Soup")} x{hud.soup}
-                </button>
-              </>
-            )}
-            {hud.roastedMeat > 0 && (
-              <>
-                <span className="equip-sep" />
-                <button
-                  className="meat-chip"
-                  onClick={() => eatRoastedMeatRef.current()}
-                  onTouchEnd={(e) => {
-                    e.preventDefault();
-                    eatRoastedMeatRef.current();
-                  }}
-                >
-                  🍖 {L("烤肉", "Roasted Meat")} x{hud.roastedMeat}
-                </button>
-              </>
-            )}
-            {hud.ribs > 0 && (
-              <>
-                <span className="equip-sep" />
-                <button
-                  className="meat-chip"
-                  onClick={() => eatRibsRef.current()}
-                  onTouchEnd={(e) => {
-                    e.preventDefault();
-                    eatRibsRef.current();
-                  }}
-                >
-                  🍗 {L("長毛象肋排", "Mammoth Ribs")} x{hud.ribs}
-                </button>
-              </>
-            )}
-            {hud.carryingWater && (
-              <>
-                <span className="equip-sep" />
-                <span className="meat-chip" style={{ cursor: "default" }}>
-                  🪣 {L("一桶水", "Bucket of Water")}
-                </span>
-              </>
-            )}
-          </div>
-          <div className="equip-list">
-            {hud.owned.map((key) => (
-              <button
-                key={key}
-                className={`equip-chip ${key === hud.weaponKey ? "active" : ""}`}
-                onClick={() => equipRef.current(key)}
-                onTouchEnd={(e) => {
-                  e.preventDefault();
-                  equipRef.current(key);
-                }}
-              >
-                {itemName(WEAPONS[key])}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {isTouch && (
-          <>
-            <div ref={joystickPadRef} className="joystick-pad">
-              <div ref={joystickKnobRef} className="joystick-knob" />
-            </div>
-            <div className="touch-buttons">
-              <div className="touch-btn-row">
-                <button ref={btnSwitchRef} className="touch-btn touch-btn-switch" onClick={(e) => e.preventDefault()}>
-                  換武器
-                </button>
-                <button ref={btnViewRef} className="touch-btn touch-btn-view" onClick={(e) => e.preventDefault()}>
-                  視角
-                </button>
-              </div>
-              <div className="touch-btn-row">
-                <button ref={btnInteractRef} className="touch-btn touch-btn-interact" onClick={(e) => e.preventDefault()}>
-                  拾取
-                </button>
-                <button ref={btnAttackRef} className="touch-btn touch-btn-attack" onClick={(e) => e.preventDefault()}>
-                  攻擊
-                </button>
-              </div>
-              <div className="touch-btn-row">
-                <button ref={btnJumpRef} className="touch-btn touch-btn-jump" onClick={(e) => e.preventDefault()}>
-                  跳躍
-                </button>
-                <button ref={btnCrouchRef} className="touch-btn touch-btn-crouch" onClick={(e) => e.preventDefault()}>
-                  蹲下
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-
-        {deathChoice && (
-          <div className="shop-overlay">
-            <div className="shop-panel death-choice-panel">
-              <div className="shop-title">{L("你倒下了……", "You have fallen...")}</div>
-              <p className="title-desc">{deathCause}</p>
-              <button className="btn btn-primary" onClick={() => exitToLobbyRef.current()}>
-                {L("退出到大廳", "Exit to Lobby")}
-              </button>
-              <button
-                className="btn btn-secondary"
-                disabled={hud.companionsAlive === 0}
-                onClick={() => chooseSpectatorRef.current()}
-              >
-                {L("進入隱身觀看模式", "Enter Spectator Mode")}{hud.companionsAlive === 0 ? L("（沒有同伴了）", " (no teammates left)") : ""}
-              </button>
-              <p className="title-desc" style={{ fontSize: "0.8em", opacity: 0.75 }}>
-                {L(
-                  "隱身觀看模式：你不能再戰鬥或操作，只能在旁邊看著同伴們繼續冒險。",
-                  "Spectator Mode: you can no longer fight or interact, but can watch your teammates continue the adventure."
-                )}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {shopOpen && (
-          <div className="shop-overlay">
-            <div className="shop-panel">
-              <div className="shop-title">{L("商人的貨物", "Merchant's Goods")}　　{L("柴薪", "Wood")} {hud.wood}</div>
-              {SHOP_ITEMS.map((item) => (
-                <div key={item.type} className="shop-row">
-                  <span className="shop-row-name">{itemName(item)}</span>
-                  <button
-                    className="shop-buy-btn"
-                    onClick={() => buyRef.current(item.type)}
-                    onTouchEnd={(e) => {
-                      e.preventDefault();
-                      buyRef.current(item.type);
-                    }}
-                  >
-                    {L("柴", "W")} {item.cost}
-                  </button>
-                </div>
-              ))}
-              <button className="shop-close-btn" onClick={() => setShopOpen(false)}>
-                {L("離開", "Close")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {craftOpen && (
-          <div className="shop-overlay">
-            <div className="shop-panel">
-              <div className="shop-title">{L("工作台", "Workbench")}　　{L("柴薪", "Wood")} {hud.wood}　{L("石頭", "Stone")} {hud.stone}</div>
-              <div className="inv-title">{L("合成武器", "Craft Weapon")}</div>
-              {CRAFT_WEAPONS.map((item) => (
-                <div key={item.type} className="shop-row">
-                  <span className="shop-row-name">{itemName(item)}</span>
-                  <button
-                    className="shop-buy-btn"
-                    onClick={() => craftWeaponRef.current(item.type)}
-                    onTouchEnd={(e) => {
-                      e.preventDefault();
-                      craftWeaponRef.current(item.type);
-                    }}
-                  >
-                    {item.costType === "stone" ? L("石", "S") : L("柴", "W")} {item.cost}
-                  </button>
-                </div>
-              ))}
-              <div className="inv-title" style={{ marginTop: 4 }}>
-                {L("建造藍圖", "Blueprints")}
-              </div>
-              {BLUEPRINTS.filter((item) => item.type !== "cauldron").map((item) => (
-                <div key={item.type} className="shop-row">
-                  <span className="shop-row-name">
-                    {itemName(item)}
-                    <span className="shop-row-desc"> · {itemDesc(item)}</span>
-                  </span>
-                  <button
-                    className="shop-buy-btn"
-                    onClick={() => startPlacingRef.current(item.type)}
-                    onTouchEnd={(e) => {
-                      e.preventDefault();
-                      startPlacingRef.current(item.type);
-                    }}
-                  >
-                    {L("柴", "W")} {item.cost}
-                  </button>
-                </div>
-              ))}
-              <button className="shop-close-btn" onClick={() => setCraftOpen(false)}>
-                {L("離開", "Close")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {enchantOpen && (
-          <div className="shop-overlay">
-            <div className="shop-panel">
-              <div className="shop-title">{L("附魔台", "Enchanting Table")}　　💎 {hud.gems}</div>
-              <div className="inv-title">{L("武器附魔 · 火焰", "Weapon Enchant · Fire")}</div>
-              <div className="shop-row">
-                <span className="shop-row-name">
-                  {hud.weaponName}
-                  <span className="shop-row-desc">
-                    {" "}
-                    · {hud.weaponEnchanted ? L("已附魔", "Enchanted") : L("攻擊會讓敵人燒起來", "Attacks set enemies on fire")}
-                  </span>
-                </span>
-                <button
-                  className="shop-buy-btn"
-                  disabled={hud.weaponEnchanted}
-                  onClick={() => enchantWeaponRef.current()}
-                  onTouchEnd={(e) => {
-                    e.preventDefault();
-                    enchantWeaponRef.current();
-                  }}
-                >
-                  💎 {GEM_WEAPON_COST}
-                </button>
-              </div>
-              <div className="inv-title" style={{ marginTop: 4 }}>
-                {L("裝備附魔 · Protection Lv1", "Armor Enchant · Protection Lv1")}
-              </div>
-              {["helmet", "chest", "legs"].map((slot) => (
-                <div key={slot} className="shop-row">
-                  <span className="shop-row-name">
-                    {slotLabel(slot)}
-                    <span className="shop-row-desc">
-                      {" "}
-                      · {hud.armor[slot] ? (hud.armorEnchant[slot] >= 1 ? L("已附魔", "Enchanted") : L("未附魔", "Not enchanted")) : L("未裝備", "Not equipped")}
-                    </span>
-                  </span>
-                  <button
-                    className="shop-buy-btn"
-                    disabled={!hud.armor[slot] || hud.armorEnchant[slot] >= 1}
-                    onClick={() => enchantArmorRef.current(slot)}
-                    onTouchEnd={(e) => {
-                      e.preventDefault();
-                      enchantArmorRef.current(slot);
-                    }}
-                  >
-                    💎 {GEM_ARMOR_COST}
-                  </button>
-                </div>
-              ))}
-              <button className="shop-close-btn" onClick={() => setEnchantOpen(false)}>
-                {L("離開", "Close")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {classOpen && (
-          <div className="shop-overlay">
-            <div className="shop-panel">
-              <div className="shop-title">{L("職業店", "Class Shop")}　　🔵 {hud.coins}</div>
-              <div className="shop-row-desc" style={{ marginBottom: 4 }}>
-                {L("目前職業", "Current class")}：{hud.playerClass ? itemName(CLASSES.find((c) => c.key === hud.playerClass)) : L("尚未選擇", "None selected")}
-              </div>
-              {CLASSES.map((c) => (
-                <div key={c.key} className="shop-row">
-                  <span className="shop-row-name">
-                    {itemName(c)}
-                    <span className="shop-row-desc"> · {itemDesc(c)}</span>
-                  </span>
-                  <button
-                    className="shop-buy-btn"
-                    disabled={hud.playerClass === c.key}
-                    onClick={() => selectClassRef.current(c.key)}
-                    onTouchEnd={(e) => {
-                      e.preventDefault();
-                      selectClassRef.current(c.key);
-                    }}
-                  >
-                    🔵 {c.cost}
-                  </button>
-                </div>
-              ))}
-              <button className="shop-close-btn" onClick={() => setClassOpen(false)}>
-                {L("離開", "Close")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {placingType && (
-          <div className="placing-banner">
-            正在放置「{BLUEPRINTS.find((b) => b.type === placingType)?.name}」——
-            {isTouch ? "按拾取鍵確認、攻擊鍵取消" : "按 E 確認、空白鍵/點擊取消"}
-          </div>
-        )}
-
-        {hud.inLobby && hud.countdown > 0 && (
-          <div className="placing-banner">倒數 {Math.ceil(hud.countdown)} 秒後傳送到森林……</div>
-        )}
-
-        {started && hud.weaponIsGun && !hud.inLobby && (
-          <div
-            className="aim-reticle"
-            style={{ left: `${aimPos.x * 100}%`, top: `${aimPos.y * 100}%` }}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              aimDragRef.current = true;
-              moveAim(e.clientX, e.clientY);
-              try {
-                e.target.setPointerCapture(e.pointerId);
-              } catch (err) {}
-            }}
-            onPointerMove={(e) => {
-              if (!aimDragRef.current) return;
-              moveAim(e.clientX, e.clientY);
-            }}
-            onPointerUp={() => {
-              aimDragRef.current = false;
-            }}
-          >
-            ✛
-          </div>
-        )}
-
-        <button
-          className="chat-toggle"
-          onClick={() => setChatOpen((v) => !v)}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            setChatOpen((v) => !v);
-          }}
-        >
-          💬
-        </button>
-
-        <button
-          className="lang-toggle lang-toggle-ingame"
-          onClick={() => setLang((l) => (l === "zh" ? "en" : "zh"))}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            setLang((l) => (l === "zh" ? "en" : "zh"));
-          }}
-        >
-          {lang === "zh" ? "中/EN" : "EN/中"}
-        </button>
-
-        {voiceStatus && <div className="voice-status">{voiceStatus}</div>}
-        <button
-          className={`lang-toggle mic-toggle ${voiceListening ? "listening" : ""}`}
-          onClick={() => toggleVoice()}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            toggleVoice();
-          }}
-        >
-          🎤
-        </button>
-
-        <button
-          className="lang-toggle mute-toggle"
-          onClick={() => toggleMuteRef.current()}
-          onTouchEnd={(e) => {
-            e.preventDefault();
-            toggleMuteRef.current();
-          }}
-        >
-          {hud.muted ? "🔇" : "🔊"}
-        </button>
-
-        {chatOpen && (
-          <div className="chat-panel">
-            <div className="chat-title">
-              聊天室
-              <button className="chat-close" onClick={() => setChatOpen(false)}>
-                ✕
-              </button>
-            </div>
-            <div className="chat-log">
-              {chatLog.map((m) => (
-                <div key={m.id} className={`chat-line ${m.sender === playerNameRef.current ? "me" : ""}`}>
-                  <span className="chat-sender">{m.sender}：</span>
-                  {m.text}
-                </div>
-              ))}
-            </div>
-            {verityThinking && <div className="chat-line"><span className="chat-sender">Verity：</span>想一想……</div>}
-            <button
-              className={`verity-toggle ${verityMode ? "on" : ""}`}
-              onClick={() => setVerityMode((v) => !v)}
-            >
-              {verityMode ? "😀 正在問 Verity（點一下切回隊友）" : "😀 問 Verity"}
-            </button>
-            <div className="chat-input-row">
-              <input
-                className="chat-input"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") sendChat();
-                }}
-                placeholder={verityMode ? "問 Verity 任何問題……" : "輸入文字聊天……"}
-                maxLength={80}
-              />
-              <button className="chat-send" onClick={sendChat}>
-                送出
-              </button>
-            </div>
-          </div>
-        )}
-
-        {!started && (
-          <div className="lock-overlay">
-            <div className="lock-box">
-              <div className="lock-title">{L("輸入名字後開始遊戲", "Enter your name to start")}</div>
-              <input
-                className="name-input"
-                value={playerName}
-                onChange={(e) => setPlayerName(e.target.value.slice(0, 10))}
-                placeholder={L("輸入你的名字", "Enter your name")}
-                maxLength={10}
-              />
-              <button
-                className="start-btn"
-                onClick={() => beginActiveRef.current()}
-                onTouchEnd={(e) => {
-                  e.preventDefault();
-                  beginActiveRef.current();
-                }}
-              >
-                {L("開始遊戲", "Start Game")}
-              </button>
-              <div className="lock-sub">
-                {isTouch
-                  ? L(
-                      "左下搖桿移動（推到底衝刺）・右側拖曳環視・右下按鈕操作各項功能",
-                      "Left joystick to move (push to edge to sprint) · drag right side to look · bottom-right buttons for actions"
-                    )
-                  : L(
-                      "WASD 移動・按住滑鼠拖曳環視・Shift 衝刺・空白鍵跳躍・C 蹲下・E 拾取・Q 切換武器",
-                      "WASD to move · hold & drag mouse to look · Shift to sprint · Space to jump · C to crouch · E to pickup · Q to switch weapon"
-                    )}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function StatBar({ icon: Icon, label, value, color, glow }) {
-  return (
-    <div className="stat-row">
-      <div className="stat-icon" style={{ color }}>
-        <Icon size={14} strokeWidth={2} />
-      </div>
-      <div className="stat-track">
-        <div
-          className="stat-fill"
-          style={{ width: `${clamp(value)}%`, background: color, boxShadow: glow ? `0 0 8px ${color}` : "none" }}
-        />
-      </div>
-      <div className="stat-value">{Math.round(clamp(value))}</div>
-    </div>
-  );
-}
-
-/* ---------------- 樣式 ---------------- */
-
-function Styles() {
-  return (
-    <style>{`
-      @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;600&display=swap');
-      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
-      .app {
-        position: relative;
-        width: 100%;
-        min-height: 640px;
-        font-family: 'Noto Sans TC', sans-serif;
-        color: #dbe5d6;
-        background: radial-gradient(ellipse at 50% 0%, #16281a 0%, #0a140d 55%, #060b07 100%);
-        overflow: hidden;
-        border-radius: 12px;
-        display: flex;
-        flex-direction: column;
-      }
-
-      .title-screen, .end-screen {
-        align-items: center; justify-content: center; text-align: center; padding: 48px 24px; gap: 4px;
-      }
-      .title-content { max-width: 440px; display:flex; flex-direction:column; align-items:center; gap:14px; }
-      .title-eyebrow { letter-spacing: 0.3em; font-size: 12px; color: #8fae76; font-weight: 500; }
-      .title-heading { font-family:'Noto Serif TC',serif; font-weight:900; font-size:40px; margin:0; color:#f2ead9; text-shadow:0 0 24px rgba(224,138,74,0.25); }
-      .title-desc { color:#a8b8a0; font-size:14px; line-height:1.9; margin:6px 0; }
-      .controls-box { background: rgba(122,155,94,0.08); border:1px solid rgba(122,155,94,0.25); border-radius:10px; padding:12px 16px; font-size:12.5px; color:#b7c4ae; line-height:1.9; }
-      .controls-box b { color:#e2984a; }
-      .end-icon { color:#e2984a; margin-bottom:4px; }
-      .lose-screen .end-icon { color:#a13a3a; }
-
-      .btn { font-family:'Noto Sans TC',sans-serif; border:none; cursor:pointer; border-radius:999px; font-weight:600; transition: transform .15s, box-shadow .15s; }
-      .lang-toggle { position:absolute; top:16px; right:16px; z-index:20; padding:7px 14px; border-radius:999px; border:1px solid rgba(245,230,200,0.35); background:rgba(20,20,20,0.4); color:#f5e6c8; font-size:12px; font-weight:600; cursor:pointer; letter-spacing:0.5px; }
-      .mute-toggle { top:60px; padding:7px 11px; font-size:15px; }
-      .mic-toggle { top:156px; padding:7px 11px; font-size:15px; }
-      .voice-status { position:absolute; top:156px; right:62px; max-width:62vw; padding:8px 12px; border-radius:12px; background:rgba(10,14,10,0.88); color:#fff; font-size:13px; line-height:1.45; z-index:21; border:1px solid rgba(255,226,58,0.55); pointer-events:none; }
-      .mic-toggle.listening { background:rgba(220,60,60,0.75); border-color:#ffb0b0; animation: micPulse 1s ease-in-out infinite; }
-      @keyframes micPulse { 0%,100% { box-shadow:0 0 0 0 rgba(255,90,90,0.6); } 50% { box-shadow:0 0 0 8px rgba(255,90,90,0); } }
-      .lang-toggle:active { transform: scale(0.94); }
-      .btn:active { transform: scale(0.96); }
-      .btn:disabled { opacity:0.4; cursor:not-allowed; }
-      .btn-primary { padding:13px 32px; font-size:15px; background: linear-gradient(180deg,#e6a05a,#c9793a); color:#22140a; box-shadow:0 6px 20px rgba(201,121,58,0.35); }
-      .btn-secondary { padding:13px 32px; font-size:15px; background: linear-gradient(180deg,#7a8fa6,#4d5f74); color:#eef2f6; box-shadow:0 6px 20px rgba(45,60,80,0.35); }
-      .death-choice-panel { display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
-
-      .play-screen { padding: 0; }
-      .canvas-mount { position:absolute; inset:0; outline:none; }
-      .canvas-mount canvas { display:block; cursor: crosshair; touch-action: none; }
-
-      .hud-overlay { position:absolute; inset:0; pointer-events:none; display:flex; flex-direction:column; padding:14px; font-family:'Noto Sans TC',sans-serif; }
-      .hud-top { position:relative; z-index:9; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
-      .hud-stats { width: 180px; background: rgba(6,12,7,0.45); border:1px solid rgba(122,155,94,0.2); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
-      .stat-row { display:flex; align-items:center; gap:7px; }
-      .stat-track { flex:1; height:6px; background:rgba(255,255,255,0.08); border-radius:4px; overflow:hidden; }
-      .stat-fill { height:100%; border-radius:4px; transition: width .3s ease; }
-      .stat-value { font-size:11px; color:#cdd8c6; width:20px; text-align:right; font-variant-numeric: tabular-nums; }
-
-      .hud-night { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
-      .night-num { font-family:'Noto Serif TC',serif; font-size:26px; font-weight:900; color:#f2ead9; line-height:1; text-shadow:0 0 10px rgba(226,152,74,0.4); }
-      .night-total { font-size:10px; color:#8b9884; }
-      .phase-badge { display:flex; align-items:center; gap:4px; font-size:10.5px; padding:3px 9px; border-radius:999px; }
-      .phase-badge.day { background:rgba(217,154,61,0.18); color:#d99a3d; }
-      .phase-badge.night { background:rgba(127,163,201,0.18); color:#7fa3c9; }
-      .bloodmoon-badge { font-size:10.5px; padding:3px 9px; border-radius:999px; background:rgba(180,20,20,0.35); color:#ffb3b3; margin-top:2px; animation: pulseBlood 1.4s ease-in-out infinite; }
-      @keyframes pulseBlood { 0%,100% { opacity:0.7; } 50% { opacity:1; } }
-      .phase-track { width:100px; height:4px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden; }
-
-      .inv-toggle {
-        pointer-events:auto; touch-action:none; margin-top:8px; display:flex; align-items:center; gap:5px;
-        font-family:'Noto Sans TC',sans-serif; font-size:11px; padding:5px 10px; border-radius:999px;
-        background:rgba(6,12,7,0.5); border:1px solid rgba(122,155,94,0.35); color:#cdd8c6;
-      }
-      .inv-panel {
-        pointer-events:auto; margin-top:6px; width:170px; background:rgba(6,12,7,0.75);
-        border:1px solid rgba(226,152,74,0.35); border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:5px;
-      }
-      .inv-title { font-size:10.5px; color:#8fae76; letter-spacing:0.08em; }
-      .inv-slot { display:flex; align-items:center; gap:6px; font-size:11.5px; color:#7f8c78; }
-      .inv-slot.filled { color:#f2ead9; }
-      .inv-slot-label { flex:1; }
-      .inv-slot-value { color:#e2984a; font-size:10.5px; white-space:nowrap; }
-      .inv-slot-btn { width:100%; background:none; border:none; padding:2px 0; cursor:pointer; font-family:'Noto Sans TC',sans-serif; }
-      .inv-slot-btn:active .inv-slot-label { color:#e2984a; }
-      .phase-fill { height:100%; background:#e2984a; transition:width .2s linear; }
-
-      .crosshair { position:absolute; top:50%; left:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:rgba(255,255,255,0.75); box-shadow:0 0 4px rgba(0,0,0,0.5); z-index:9; }
-      .crosshair-carry { position:absolute; top:50%; left:50%; width:26px; height:26px; margin:-13px 0 0 -13px; z-index:9; pointer-events:none; }
-      .crosshair-carry::before, .crosshair-carry::after { content:""; position:absolute; background:#ff9a2e; box-shadow:0 0 6px rgba(255,154,46,0.85); }
-      .crosshair-carry::before { left:50%; top:0; width:3px; height:100%; margin-left:-1.5px; }
-      .crosshair-carry::after { top:50%; left:0; height:3px; width:100%; margin-top:-1.5px; }
-      .prompt { position:absolute; top:calc(50% + 26px); left:50%; transform:translateX(-50%); font-size:12.5px; background:rgba(6,12,7,0.65); border:1px solid rgba(226,152,74,0.4); color:#f2ead9; padding:5px 12px; border-radius:999px; white-space:nowrap; z-index:9; }
-
-      .messages { position:absolute; top:110px; left:14px; display:flex; flex-direction:column; gap:5px; max-width:230px; z-index:9; }
-      .msg-line { font-size:12px; color:#c3d0bc; background:rgba(6,12,7,0.5); padding:5px 10px; border-radius:8px; border-left:2px solid #7a9b5e; animation: fadeIn .3s ease; }
-      @keyframes fadeIn { from { opacity:0; transform: translateY(-4px);} to { opacity:1; transform:translateY(0);} }
-
-      .equip-bar { position:absolute; bottom:16px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:6px; z-index:9; }
-      .verity-toggle { margin:4px 8px 0; padding:6px 10px; border-radius:999px; border:1px solid rgba(255,226,58,0.6); background:rgba(255,226,58,0.12); color:#ffe97a; font-size:12px; font-weight:700; cursor:pointer; font-family:'Noto Sans TC',sans-serif; }
-      .verity-toggle.on { background:rgba(255,226,58,0.35); color:#1a1400; }
-      .verity-put-btn { pointer-events:auto; padding:5px 12px; border-radius:999px; border:1px solid rgba(255,226,58,0.7); background:rgba(40,34,0,0.55); color:#ffe97a; font-size:12px; font-weight:700; cursor:pointer; font-family:'Noto Sans TC',sans-serif; }
-      .charge-meter { position:relative; width:170px; height:12px; border-radius:6px; background:rgba(60,20,0,0.55); border:1px solid rgba(255,160,70,0.8); overflow:hidden; }
-      .charge-fill { height:100%; background:linear-gradient(90deg,#ff7a1a,#ffd25a); }
-      .roast-all-btn { pointer-events:auto; padding:9px 18px; border-radius:999px; border:1px solid rgba(255,190,110,0.8); background:linear-gradient(180deg,#e8893a,#b8531e); color:#fff4e0; font-size:14px; font-weight:700; cursor:pointer; box-shadow:0 0 14px rgba(255,140,50,0.6); font-family:'Noto Sans TC',sans-serif; }
-      .roast-all-btn:active { transform: scale(0.95); }
-      .cold-meter { position:relative; width:150px; height:14px; border-radius:4px; background:rgba(60,110,170,0.4); border:1px solid rgba(150,200,240,0.7); box-shadow:0 0 8px rgba(90,160,220,0.5); overflow:hidden; }
-      .cold-meter-marker { position:absolute; top:1px; bottom:1px; width:3px; margin-left:-1.5px; background:#ffffff; box-shadow:0 0 4px rgba(255,255,255,0.9); transition: left 0.2s linear; }
-      .equip-current { display:flex; align-items:center; gap:7px; background:rgba(6,12,7,0.55); border:1px solid rgba(226,152,74,0.35); color:#f2ead9; padding:7px 14px; border-radius:999px; font-size:13px; }
-      .weapon-dmg { color:#e2984a; font-size:11px; }
-      .equip-sep { width:1px; height:14px; background:rgba(255,255,255,0.15); }
-      .meat-chip { display:flex; align-items:center; gap:5px; background:rgba(226,152,74,0.25); border:1px solid rgba(226,152,74,0.5); color:#f2ead9; font-size:12px; padding:4px 9px; border-radius:999px; pointer-events:auto; font-family:'Noto Sans TC',sans-serif; }
-      .equip-list { display:flex; gap:6px; pointer-events:auto; }
-      .equip-chip {
-        font-family:'Noto Sans TC',sans-serif; font-size:11.5px; padding:5px 11px; border-radius:999px;
-        background:rgba(6,12,7,0.5); border:1px solid rgba(122,155,94,0.3); color:#b7c4ae; cursor:pointer;
-      }
-      .equip-chip.active { background:rgba(226,152,74,0.55); border-color:rgba(226,152,74,0.8); color:#22140a; font-weight:600; }
-
-      .touch-look-layer { position:absolute; inset:0; z-index:5; pointer-events:auto; touch-action:none; }
-
-      .joystick-pad {
-        position:absolute; left:20px; bottom:calc(150px + env(safe-area-inset-bottom, 0px)); width:${JOY_RADIUS * 2}px; height:${JOY_RADIUS * 2}px;
-        border-radius:50%; background:rgba(6,12,7,0.4); border:2px solid rgba(122,155,94,0.4);
-        z-index:8; pointer-events:auto; touch-action:none;
-      }
-      .joystick-knob {
-        position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
-        width:46px; height:46px; margin-top:-23px; margin-left:-23px;
-        border-radius:50%; background:rgba(226,152,74,0.55); border:1px solid rgba(226,152,74,0.8);
-        pointer-events:none;
-      }
-
-      .touch-buttons { position:absolute; right:18px; bottom:calc(150px + env(safe-area-inset-bottom, 0px)); display:flex; flex-direction:column; align-items:flex-end; gap:10px; z-index:8; }
-      .touch-btn-row { display:flex; flex-direction:row; gap:10px; }
-      .touch-btn {
-        pointer-events:auto; touch-action:none; -webkit-user-select:none; user-select:none;
-        width:66px; height:66px; border-radius:50%; border:1px solid rgba(226,152,74,0.5);
-        background: rgba(6,12,7,0.55); color:#f2ead9; font-size:12px; font-weight:600;
-        font-family:'Noto Sans TC',sans-serif;
-      }
-      .touch-btn-attack { background: rgba(201,121,58,0.55); }
-      .touch-btn-switch { background: rgba(127,163,201,0.35); }
-      .touch-btn-view { background: rgba(167,127,201,0.35); }
-      .touch-btn-jump { background: rgba(127,201,167,0.35); }
-      .touch-btn-crouch { background: rgba(201,180,127,0.35); }
-      .touch-btn-crouch.active { background: rgba(201,180,127,0.65); }
-      .touch-btn:active { background: rgba(226,152,74,0.55); }
-
-      .lock-overlay { position:absolute; inset:0; background:rgba(4,8,5,0.55); display:flex; align-items:center; justify-content:center; pointer-events:auto; z-index:20; touch-action:none; }
-
-      .shop-overlay { position:absolute; inset:0; background:rgba(4,8,5,0.5); display:flex; align-items:center; justify-content:center; pointer-events:auto; z-index:19; }
-      .shop-panel { width:230px; background:rgba(10,16,10,0.9); border:1px solid rgba(226,152,74,0.4); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; gap:8px; }
-      .shop-title { font-size:13px; color:#f2ead9; font-weight:600; margin-bottom:4px; display:flex; justify-content:space-between; }
-      .shop-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-      .shop-row-name { font-size:12.5px; color:#cdd8c6; }
-      .shop-buy-btn { font-family:'Noto Sans TC',sans-serif; font-size:12px; padding:5px 12px; border-radius:999px; background:rgba(226,152,74,0.3); border:1px solid rgba(226,152,74,0.6); color:#f2ead9; }
-      .shop-buy-btn:active { background:rgba(226,152,74,0.55); }
-      .shop-buy-btn:disabled { opacity:0.35; }
-      .shop-close-btn { margin-top:6px; font-family:'Noto Sans TC',sans-serif; font-size:12px; padding:7px; border-radius:999px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:#b7c4ae; }
-      .shop-row-desc { color:#7f8c78; font-size:10.5px; }
-      .placing-banner {
-        position:absolute; top:14px; left:50%; transform:translateX(-50%);
-        background:rgba(74,222,128,0.18); border:1px solid rgba(74,222,128,0.55); color:#eafff0;
-        font-size:12px; padding:7px 16px; border-radius:999px; z-index:12; white-space:nowrap;
-      }
-      .lock-box { text-align:center; padding: 0 20px; }
-      .lock-title { font-size:16px; font-weight:600; color:#f2ead9; margin-bottom:6px; }
-      .name-input {
-        display:block; margin:0 auto 10px; width:70%; max-width:220px; text-align:center;
-        font-family:'Noto Sans TC',sans-serif; font-size:16px; padding:8px 10px; border-radius:8px;
-        background:rgba(255,255,255,0.08); border:1px solid rgba(226,152,74,0.5); color:#f2ead9; outline:none;
-        touch-action:auto;
-      }
-      .start-btn {
-        display:block; margin:0 auto 12px; font-family:'Noto Sans TC',sans-serif; font-weight:600;
-        font-size:15px; padding:9px 26px; border-radius:999px; color:#0d1410;
-        background:linear-gradient(180deg,#f2c98a,#e2984a); border:none; touch-action:auto;
-      }
-      .lock-sub { font-size:12px; color:#a8b8a0; }
-
-      .aim-reticle {
-        position:absolute; width:34px; height:34px; margin-left:-17px; margin-top:-17px;
-        border:2px solid rgba(95,216,255,0.85); border-radius:50%; z-index:13; pointer-events:auto;
-        display:flex; align-items:center; justify-content:center; color:#5fd8ff; font-size:16px;
-        background:rgba(95,216,255,0.12); touch-action:none; cursor:grab; user-select:none;
-      }
-      .chat-toggle {
-        position:absolute; left:50%; top:120px; transform:translateX(-50%); z-index:14; pointer-events:auto;
-        width:44px; height:44px; border-radius:50%; font-size:18px;
-        background:rgba(6,12,7,0.6); border:1px solid rgba(226,152,74,0.4); color:#f2ead9;
-      }
-      .chat-panel {
-        position:absolute; left:50%; top:170px; transform:translateX(-50%); width:250px; max-width:70vw; height:280px;
-        background:rgba(8,12,10,0.92); border:1px solid rgba(226,152,74,0.4); border-radius:12px;
-        display:flex; flex-direction:column; z-index:15; pointer-events:auto; overflow:hidden;
-      }
-      .chat-title {
-        font-size:12.5px; color:#f2ead9; font-weight:600; padding:8px 10px;
-        border-bottom:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center;
-      }
-      .chat-close { background:none; border:none; color:#8b9884; font-size:13px; padding:2px 6px; }
-      .chat-log { flex:1; overflow-y:auto; padding:8px 10px; display:flex; flex-direction:column; gap:6px; }
-      .chat-line { font-size:11.5px; color:#cdd8c6; line-height:1.5; }
-      .chat-line.me { color:#e2984a; }
-      .chat-sender { font-weight:600; color:#8fae76; }
-      .chat-line.me .chat-sender { color:#e2984a; }
-      .chat-input-row { display:flex; gap:6px; padding:8px; border-top:1px solid rgba(255,255,255,0.08); }
-      .chat-input {
-        flex:1; font-family:'Noto Sans TC',sans-serif; font-size:16px; padding:7px 9px; border-radius:8px;
-        background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15); color:#f2ead9; outline:none;
-      }
-      .chat-send {
-        font-family:'Noto Sans TC',sans-serif; font-size:12px; padding:7px 12px; border-radius:8px;
-        background:rgba(226,152,74,0.3); border:1px solid rgba(226,152,74,0.6); color:#f2ead9;
-      }
-    `}</style>
+    <PlayHUD
+      mountRef={mountRef}
+      isTouch={isTouch}
+      lookLayerRef={lookLayerRef}
+      joystickPadRef={joystickPadRef}
+      joystickKnobRef={joystickKnobRef}
+      btnSwitchRef={btnSwitchRef}
+      btnViewRef={btnViewRef}
+      btnInteractRef={btnInteractRef}
+      btnAttackRef={btnAttackRef}
+      btnJumpRef={btnJumpRef}
+      btnCrouchRef={btnCrouchRef}
+      hud={hud}
+      lang={lang}
+      setLang={setLang}
+      L={L}
+      itemName={itemName}
+      itemDesc={itemDesc}
+      slotLabel={slotLabel}
+      messages={messages}
+      invOpen={invOpen}
+      setInvOpen={setInvOpen}
+      shopOpen={shopOpen}
+      setShopOpen={setShopOpen}
+      craftOpen={craftOpen}
+      setCraftOpen={setCraftOpen}
+      enchantOpen={enchantOpen}
+      setEnchantOpen={setEnchantOpen}
+      classOpen={classOpen}
+      setClassOpen={setClassOpen}
+      chatOpen={chatOpen}
+      setChatOpen={setChatOpen}
+      aiSettingsOpen={aiSettingsOpen}
+      setAiSettingsOpen={setAiSettingsOpen}
+      verityConfig={verityConfig}
+      setVerityConfig={setVerityConfig}
+      graphicsQuality={graphicsQuality}
+      toggleGraphicsQuality={toggleGraphicsQuality}
+      placingType={placingType}
+      deathChoice={deathChoice}
+      deathCause={deathCause}
+      started={started}
+      aimPos={aimPos}
+      aimDragRef={aimDragRef}
+      moveAim={moveAim}
+      voiceStatus={voiceStatus}
+      voiceListening={voiceListening}
+      toggleVoice={toggleVoice}
+      chatLog={chatLog}
+      verityThinking={verityThinking}
+      verityMode={verityMode}
+      setVerityMode={setVerityMode}
+      chatInput={chatInput}
+      setChatInput={setChatInput}
+      sendChat={sendChat}
+      playerName={playerName}
+      setPlayerName={setPlayerName}
+      playerNameRef={playerNameRef}
+      equipRef={equipRef}
+      verityRef={verityRef}
+      roastAllRef={roastAllRef}
+      eatMeatRef={eatMeatRef}
+      drinkSoupRef={drinkSoupRef}
+      eatRoastedMeatRef={eatRoastedMeatRef}
+      eatRibsRef={eatRibsRef}
+      exitToLobbyRef={exitToLobbyRef}
+      chooseSpectatorRef={chooseSpectatorRef}
+      buyRef={buyRef}
+      craftWeaponRef={craftWeaponRef}
+      startPlacingRef={startPlacingRef}
+      enchantWeaponRef={enchantWeaponRef}
+      enchantArmorRef={enchantArmorRef}
+      selectClassRef={selectClassRef}
+      toggleMuteRef={toggleMuteRef}
+      beginActiveRef={beginActiveRef}
+    />
   );
 }
