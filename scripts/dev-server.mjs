@@ -37,6 +37,11 @@ function compileJsxFile(filePath) {
 const server = http.createServer((req, res) => {
   try {
     const urlPath = (req.url || "/").split("?")[0];
+    if (urlPath === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     const relPath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
     const safePath = path.resolve(ROOT, relPath);
 
@@ -57,12 +62,14 @@ const server = http.createServer((req, res) => {
 
     if (ext === ".jsx") {
       const code = compileJsxFile(safePath);
+      console.log(`[200] ${urlPath} (compiled JSX, ${code.length} bytes)`);
       res.writeHead(200, { "Content-Type": mime, "Cache-Control": "no-store" });
       res.end(code);
       return;
     }
 
     const data = fs.readFileSync(safePath);
+    console.log(`[200] ${urlPath} (${data.length} bytes)`);
     res.writeHead(200, { "Content-Type": mime, "Cache-Control": "no-store" });
     res.end(data);
   } catch (err) {

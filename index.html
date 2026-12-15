@@ -22,6 +22,8 @@
         height: 100%;
         overflow: hidden;
         background: #060b07;
+        color: #dbe5d6;
+        font-family: system-ui, -apple-system, sans-serif;
       }
       #root .app {
         height: 100vh;
@@ -29,10 +31,36 @@
         min-height: 100dvh;
         border-radius: 0;
       }
+      .boot-error {
+        padding: 24px;
+        max-width: 680px;
+        margin: 40px auto;
+        background: rgba(160, 40, 40, 0.18);
+        border: 1px solid rgba(255, 120, 120, 0.45);
+        border-radius: 12px;
+        color: #ffd7d7;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
     </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <script type="module">
+      function showBootError(title, err) {
+        console.error(title, err);
+        const root = document.getElementById("root");
+        if (root && !root.hasChildNodes()) {
+          const box = document.createElement("div");
+          box.className = "boot-error";
+          box.textContent = title + "\n" + (err && (err.stack || err.message) ? (err.stack || err.message) : String(err));
+          root.appendChild(box);
+        }
+      }
+      window.addEventListener("error", (e) => showBootError("Runtime error:", e.error || e.message));
+      window.addEventListener("unhandledrejection", (e) => showBootError("Unhandled promise rejection:", e.reason));
+      import("/src/main.jsx").catch((err) => showBootError("Failed to load /src/main.jsx:", err));
+    </script>
   </body>
 </html>
