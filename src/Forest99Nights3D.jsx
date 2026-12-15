@@ -6044,14 +6044,18 @@ export default function Forest99Nights3D() {
 
       if (introPlaying) {
         introT += dt / INTRO_DURATION;
+        const clampedT = Math.min(introT, 1);
+        const eased = 1 - Math.pow(1 - clampedT, 3);
+        if (!thirdPerson && eased > 0.78) {
+          playerCharMesh.visible = false;
+        }
         if (introT >= 1) {
           introT = 1;
           introPlaying = false;
           activeRef.current = true;
-          playerCharMesh.visible = false;
+          playerCharMesh.visible = thirdPerson;
           if (pendingResumeRef.current) applyResume();
         }
-        const eased = 1 - Math.pow(1 - introT, 3);
         camera.position.lerpVectors(introStart, INTRO_END, eased);
         camera.rotation.x = introStartRotX * (1 - eased);
       }

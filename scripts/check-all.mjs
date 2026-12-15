@@ -736,10 +736,13 @@ for (let frame = 0; frame < 5; frame++) {
   await new Promise((r) => setTimeout(r, 10));
 }
 
-assert(gl.drawCalls > 0, `Expected WebGL drawCalls > 0 after 5 frames, got ${gl.drawCalls}`);
+assert(
+  gl.drawCalls > 20 && gl.drawCalls < 2000,
+  `Expected frustum-culled WebGL drawCalls between 21 and 1999 after 5 Lobby frames, got ${gl.drawCalls}`
+);
 const hudText = rootEl.textContent;
 assert(hudText.includes("第") || hudText.includes("日"), `Expected in-game PlayHUD text, got: ${hudText.slice(0, 200)}`);
-console.log(`  OK  Clicked '開始遊戲' -> 3D scene built & rendered 5 frames (${gl.drawCalls} draw calls, HUD active)`);
+console.log(`  OK  Clicked '開始遊戲' -> 3D scene built & rendered 5 culled frames (${gl.drawCalls} draw calls, HUD active)`);
 
 for (const id of activeTimers) {
   clearTimeout(id);

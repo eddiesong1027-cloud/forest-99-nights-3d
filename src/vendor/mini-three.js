@@ -526,13 +526,14 @@ void main() {
     if (!gl_FrontFacing) N = -N;
 
     float dirNdl = max(dot(N, uDirDir), 0.0);
-    lit = base * (uAmbient + uDirColor * dirNdl) + uEmissive;
+    vec3 irradiance = uAmbient * 0.70 + uDirColor * (0.82 * dirNdl);
+    vec3 specCol = vec3(0.0);
 
     if (uSpecStrength > 0.001 && dirNdl > 0.0) {
       vec3 V = normalize(uCamPos - vWorldPos);
       vec3 H = normalize(uDirDir + V);
       float spec = pow(max(dot(N, H), 0.0), uShininess);
-      lit += uDirColor * spec * uSpecStrength;
+      specCol = uDirColor * spec * uSpecStrength * 0.75;
     }
 
     for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
@@ -547,9 +548,11 @@ void main() {
           : (1.0 / (1.0 + 0.06 * clampedD * clampedD));
         vec3 L = toL / max(d, 0.0001);
         float ndl = max(dot(N, L), 0.0);
-        lit += base * uPointColor[i] * ndl * atten;
+        irradiance += uPointColor[i] * (0.65 * ndl * atten);
       }
     }
+    vec3 toneIrr = irradiance / (1.0 + 0.55 * irradiance);
+    lit = base * toneIrr + uEmissive + specCol;
   }
 
   if (uUseFog > 0.5) {
@@ -862,6 +865,24 @@ export class WebGLRenderer {
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
+    const ve = camera.matrixWorldInverse.elements;
+    const near = camera.near;
+    const far = camera.far;
+    const tanY = Math.tan(camera.fov * DEG2RAD * 0.5);
+    const tanX = tanY * camera.aspect;
+    const secY = Math.hypot(1, tanY);
+    const secX = Math.hypot(1, tanX);
+    const isSphereVisible = (cx, cy, cz, r) => {
+      const vx = ve[0] * cx + ve[4] * cy + ve[8] * cz + ve[12];
+      const vy = ve[1] * cx + ve[5] * cy + ve[9] * cz + ve[13];
+      const vz = ve[2] * cx + ve[6] * cy + ve[10] * cz + ve[14];
+      const zFwd = -vz;
+      if (zFwd + r < near || zFwd - r > far) return false;
+      if (Math.abs(vx) > zFwd * tanX + r * secX) return false;
+      if (Math.abs(vy) > zFwd * tanY + r * secY) return false;
+      return true;
+    };
+
     const opaque = [];
     const transparent = [];
     const pointLights = [];
@@ -889,49 +910,68 @@ export class WebGLRenderer {
           dirB += node.color.b * node.intensity;
           node.getWorldPosition(this._dirVec).normalize();
         } else if (node.lightType === "point") {
-          node.getWorldPosition(this._lightWorldPos);
-          const dx = this._lightWorldPos.x - this._camPos.x;
-          const dy = this._lightWorldPos.y - this._camPos.y;
-          const dz = this._lightWorldPos.z - this._camPos.z;
-          pointLights.push({
-            x: this._lightWorldPos.x,
-            y: this._lightWorldPos.y,
-            z: this._lightWorldPos.z,
-            r: node.color.r * node.intensity,
-            g: node.color.g * node.intensity,
-            b: node.color.b * node.intensity,
-            distance: node.distance,
-            decay: node.decay,
-            distSq: dx * dx + dy * dy + dz * dz,
-          });
+          if (node.intensity > 0.001) {
+            node.getWorldPosition(this._lightWorldPos);
+            const dx = this._lightWorldPos.x - this._camPos.x;
+            const dy = this._lightWorldPos.y - this._camPos.y;
+            const dz = this._lightWorldPos.z - this._camPos.z;
+            const distSq = dx * dx + dy * dy + dz * dz;
+            const maxRange = node.distance > 0 ? node.distance + far : far + 60;
+            if (distSq <= maxRange * maxRange) {
+              pointLights.push({
+                x: this._lightWorldPos.x,
+                y: this._lightWorldPos.y,
+                z: this._lightWorldPos.z,
+                r: node.color.r * node.intensity,
+                g: node.color.g * node.intensity,
+                b: node.color.b * node.intensity,
+                distance: node.distance,
+                decay: node.decay,
+                distSq,
+              });
+            }
+          }
         }
       } else if (node.isSprite) {
         const me = node.matrixWorld.elements;
-        const dx = me[12] - this._camPos.x;
-        const dy = me[13] - this._camPos.y;
-        const dz = me[14] - this._camPos.z;
-        transparent.push({
-          kind: "sprite",
-          obj: node,
-          renderOrder: node.renderOrder || 0,
-          distSq: dx * dx + dy * dy + dz * dz,
-        });
-      } else if (node.isMesh && node.geometry && node.geometry.indices.length > 0) {
-        const mat = node.material;
-        const isTrans = !!(mat && (mat.transparent || mat.opacity < 0.999));
-        if (isTrans) {
-          const me = node.matrixWorld.elements;
-          const dx = me[12] - this._camPos.x;
-          const dy = me[13] - this._camPos.y;
-          const dz = me[14] - this._camPos.z;
+        const cx = me[12], cy = me[13], cz = me[14];
+        const sx = Math.hypot(me[0], me[1], me[2]);
+        const sy = Math.hypot(me[4], me[5], me[6]);
+        const zFwd = -(ve[2] * cx + ve[6] * cy + ve[10] * cz + ve[14]);
+        if (zFwd > near && isSphereVisible(cx, cy, cz, 0.75 * Math.max(sx, sy))) {
+          const dx = cx - this._camPos.x;
+          const dy = cy - this._camPos.y;
+          const dz = cz - this._camPos.z;
           transparent.push({
-            kind: "mesh",
+            kind: "sprite",
             obj: node,
             renderOrder: node.renderOrder || 0,
             distSq: dx * dx + dy * dy + dz * dz,
           });
-        } else {
-          opaque.push(node);
+        }
+      } else if (node.isMesh && node.geometry && node.geometry.indices.length > 0) {
+        const me = node.matrixWorld.elements;
+        const cx = me[12], cy = me[13], cz = me[14];
+        const sx2 = me[0] * me[0] + me[1] * me[1] + me[2] * me[2];
+        const sy2 = me[4] * me[4] + me[5] * me[5] + me[6] * me[6];
+        const sz2 = me[8] * me[8] + me[9] * me[9] + me[10] * me[10];
+        const worldR = (node.geometry.boundingRadius || 1) * Math.sqrt(Math.max(sx2, sy2, sz2));
+        if (isSphereVisible(cx, cy, cz, worldR)) {
+          const mat = node.material;
+          const isTrans = !!(mat && (mat.transparent || mat.opacity < 0.999));
+          if (isTrans) {
+            const dx = cx - this._camPos.x;
+            const dy = cy - this._camPos.y;
+            const dz = cz - this._camPos.z;
+            transparent.push({
+              kind: "mesh",
+              obj: node,
+              renderOrder: node.renderOrder || 0,
+              distSq: dx * dx + dy * dy + dz * dz,
+            });
+          } else {
+            opaque.push(node);
+          }
         }
       }
       for (let i = 0; i < node.children.length; i++) {
