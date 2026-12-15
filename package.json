@@ -1,0 +1,23 @@
+{
+  "name": "forest-99-nights-3d",
+  "private": true,
+  "version": "0.97.0",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/dev-server.mjs",
+    "check": "node scripts/jsx-transform.mjs src/Forest99Nights3D.jsx && node scripts/jsx-transform.mjs src/main.jsx",
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5173"
+  },
+  "dependencies": {
+    "lucide-react": "^0.469.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "0.128.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.6"
+  }
+}
