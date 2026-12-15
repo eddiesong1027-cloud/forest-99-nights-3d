@@ -2,8 +2,8 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 
 const require = createRequire(import.meta.url);
-const BABEL_ROOT = "/opt/nvm/versions/node/v22.23.5/lib/node_modules/jest/node_modules/@babel";
-const babel = require(`${BABEL_ROOT}/core`);
+export const BABEL_ROOT = "/opt/nvm/versions/node/v22.23.5/lib/node_modules/jest/node_modules/@babel";
+export const babel = require(`${BABEL_ROOT}/core`);
 const syntaxJsx = require(`${BABEL_ROOT}/plugin-syntax-jsx`);
 
 /**
@@ -31,7 +31,7 @@ function cleanJSXElementLiteralChild(raw) {
   return str;
 }
 
-function jsxToReactPlugin({ types: t }) {
+export function jsxToReactPlugin({ types: t }) {
   function convertTagName(node) {
     if (t.isJSXIdentifier(node)) {
       if (/^[a-z]/.test(node.name) || node.name.includes("-")) {

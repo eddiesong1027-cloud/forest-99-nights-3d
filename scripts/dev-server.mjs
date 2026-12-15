@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformJSX } from "./jsx-transform.mjs";
+import { buildBundle, escapeInlineScript } from "./bundler.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -42,7 +43,28 @@ const server = http.createServer((req, res) => {
       res.end();
       return;
     }
-    const relPath = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+
+    if (urlPath === "/" || urlPath === "/index.html") {
+      const htmlPath = path.join(ROOT, "index.html");
+      const htmlTpl = fs.readFileSync(htmlPath, "utf8");
+      const bundle = buildBundle(ROOT);
+      const inlineTag = `<script>\n${escapeInlineScript(bundle)}\n</script>`;
+      const html = htmlTpl.replace("<!--INLINE_APP_BUNDLE-->", () => inlineTag);
+      console.log(`[200] ${urlPath} (inline bundle, ${html.length} bytes)`);
+      res.writeHead(200, { "Content-Type": MIME[".html"], "Cache-Control": "no-store" });
+      res.end(html);
+      return;
+    }
+
+    if (urlPath === "/app.bundle.js") {
+      const bundle = buildBundle(ROOT);
+      console.log(`[200] /app.bundle.js (${bundle.length} bytes)`);
+      res.writeHead(200, { "Content-Type": MIME[".js"], "Cache-Control": "no-store" });
+      res.end(bundle);
+      return;
+    }
+
+    const relPath = urlPath.replace(/^\/+/, "");
     const safePath = path.resolve(ROOT, relPath);
 
     if (!safePath.startsWith(ROOT)) {

@@ -4,16 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>森林 99 夜 3D</title>
-    <script type="importmap">
-      {
-        "imports": {
-          "react": "https://esm.sh/react@18.3.1",
-          "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-          "three": "https://esm.sh/three@0.128.0",
-          "lucide-react": "https://esm.sh/lucide-react@0.469.0?deps=react@18.3.1"
-        }
-      }
-    </script>
     <style>
       html, body, #root {
         margin: 0;
@@ -23,7 +13,7 @@
         overflow: hidden;
         background: #060b07;
         color: #dbe5d6;
-        font-family: system-ui, -apple-system, sans-serif;
+        font-family: system-ui, -apple-system, 'Noto Sans TC', sans-serif;
       }
       #root .app {
         height: 100vh;
@@ -31,36 +21,224 @@
         min-height: 100dvh;
         border-radius: 0;
       }
-      .boot-error {
+      .boot-loading {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        text-align: center;
+        background: radial-gradient(ellipse at 50% 0%, #16281a 0%, #0a140d 55%, #060b07 100%);
         padding: 24px;
-        max-width: 680px;
-        margin: 40px auto;
-        background: rgba(160, 40, 40, 0.18);
-        border: 1px solid rgba(255, 120, 120, 0.45);
+        box-sizing: border-box;
+      }
+      .boot-loading-title {
+        font-size: 22px;
+        font-weight: 700;
+        color: #f2ead9;
+        letter-spacing: 0.08em;
+      }
+      .boot-loading-sub {
+        font-size: 13px;
+        color: #9cb392;
+      }
+      .boot-error {
+        padding: 20px 24px;
+        max-width: 720px;
+        margin: 32px auto;
+        background: rgba(160, 40, 40, 0.2);
+        border: 1px solid rgba(255, 120, 120, 0.5);
         border-radius: 12px;
         color: #ffd7d7;
         line-height: 1.6;
         white-space: pre-wrap;
         word-break: break-word;
+        font-size: 13px;
+        overflow-y: auto;
+        max-height: 82vh;
       }
     </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module">
-      function showBootError(title, err) {
-        console.error(title, err);
-        const root = document.getElementById("root");
-        if (root && !root.hasChildNodes()) {
-          const box = document.createElement("div");
+    <div id="root">
+      <div class="boot-loading">
+        <div class="boot-loading-title">🌲 正在載入森林 99 夜 3D (v98)...</div>
+        <div id="boot-status" class="boot-loading-sub">正在初始化遊戲引擎與套件...</div>
+      </div>
+    </div>
+    <!--INLINE_APP_BUNDLE-->
+    <script>
+      (function () {
+        var booted = false;
+        var cspLogs = [];
+        var loadLogs = [];
+
+        function setStatus(text) {
+          var el = document.getElementById("boot-status");
+          if (el) el.textContent = text;
+        }
+
+        function showBootError(title, err) {
+          console.error(title, err);
+          var root = document.getElementById("root");
+          if (!root) return;
+          if (booted && root.querySelector(".app")) return;
+          var detail = err && (err.stack || err.message) ? (err.stack || err.message) : String(err || "");
+          var extra = "";
+          if (loadLogs.length) extra += "\n\n載入紀錄:\n" + loadLogs.join("\n");
+          if (cspLogs.length) extra += "\n\nCSP 限制:\n" + cspLogs.join("\n");
+          root.innerHTML = "";
+          var box = document.createElement("div");
           box.className = "boot-error";
-          box.textContent = title + "\n" + (err && (err.stack || err.message) ? (err.stack || err.message) : String(err));
+          box.textContent = title + "\n" + detail + extra;
           root.appendChild(box);
         }
-      }
-      window.addEventListener("error", (e) => showBootError("Runtime error:", e.error || e.message));
-      window.addEventListener("unhandledrejection", (e) => showBootError("Unhandled promise rejection:", e.reason));
-      import("/src/main.jsx").catch((err) => showBootError("Failed to load /src/main.jsx:", err));
+
+        window.addEventListener("securitypolicyviolation", function (e) {
+          cspLogs.push((e.effectiveDirective || e.violatedDirective || "csp") + " blocked: " + (e.blockedURI || "(inline)"));
+        });
+        window.addEventListener("error", function (e) {
+          if (booted) return;
+          if (e && e.target && e.target.tagName === "SCRIPT") return;
+          showBootError("執行時發生錯誤：", e.error || e.message);
+        });
+        window.addEventListener("unhandledrejection", function (e) {
+          if (booted) return;
+          showBootError("未處理的載入錯誤：", e.reason);
+        });
+
+        function loadOneScript(url, checkGlobal, label) {
+          return new Promise(function (resolve, reject) {
+            var s = document.createElement("script");
+            s.src = url;
+            s.async = true;
+            s.crossOrigin = "anonymous";
+            var done = false;
+            var timer = setTimeout(function () {
+              if (done) return;
+              done = true;
+              s.remove();
+              reject(new Error(label + " 載入逾時: " + url));
+            }, 10000);
+            s.onload = function () {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              var val = checkGlobal();
+              if (val) resolve(val);
+              else {
+                s.remove();
+                reject(new Error(label + " 腳本載入完成但全域變數未定義: " + url));
+              }
+            };
+            s.onerror = function () {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              s.remove();
+              reject(new Error(label + " 下載失敗: " + url));
+            };
+            document.head.appendChild(s);
+          });
+        }
+
+        function loadWithFallbacks(urls, checkGlobal, label) {
+          var existing = checkGlobal();
+          if (existing) return Promise.resolve(existing);
+          var idx = 0;
+          function next() {
+            if (idx >= urls.length) {
+              return Promise.reject(new Error(label + " 所有備援 CDN 皆載入失敗"));
+            }
+            var url = urls[idx++];
+            setStatus("正在載入 " + label + " (" + idx + "/" + urls.length + ")...");
+            return loadOneScript(url, checkGlobal, label).catch(function (err) {
+              loadLogs.push("✗ " + err.message);
+              return next();
+            });
+          }
+          return next();
+        }
+
+        function loadDeps() {
+          var reactUrls = [
+            "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js",
+            "https://unpkg.com/react@18.3.1/umd/react.production.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js",
+          ];
+          var reactDomUrls = [
+            "https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js",
+            "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js",
+          ];
+          var threeUrls = [
+            "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
+            "https://unpkg.com/three@0.128.0/build/three.min.js",
+            "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+          ];
+
+          var reactChain = loadWithFallbacks(
+            reactUrls,
+            function () { return window.React && window.React.createElement ? window.React : null; },
+            "React 18"
+          ).then(function (R) {
+            return loadWithFallbacks(
+              reactDomUrls,
+              function () { return window.ReactDOM && window.ReactDOM.createRoot ? window.ReactDOM : null; },
+              "ReactDOM 18"
+            ).then(function (RD) {
+              return { React: R, ReactDOM: RD };
+            });
+          });
+
+          var threeLoad = loadWithFallbacks(
+            threeUrls,
+            function () { return window.THREE && window.THREE.WebGLRenderer ? window.THREE : null; },
+            "Three.js"
+          );
+
+          return Promise.all([reactChain, threeLoad])
+            .then(function (res) {
+              return { React: res[0].React, ReactDOM: res[0].ReactDOM, THREE: res[1] };
+            })
+            .catch(function (umdErr) {
+              loadLogs.push("⚠ UMD 載入失敗，嘗試 esm.sh 動態匯入...");
+              setStatus("嘗試備援 ESM 模組通道...");
+              return Promise.all([
+                import("https://esm.sh/react@18.3.1"),
+                import("https://esm.sh/react-dom@18.3.1/client"),
+                import("https://esm.sh/three@0.128.0"),
+              ]).then(function (mods) {
+                var rMod = mods[0];
+                var rdMod = mods[1];
+                var tMod = mods[2];
+                var R = rMod && rMod.createElement ? rMod : (rMod && rMod.default) || rMod;
+                var RD = rdMod && rdMod.createRoot ? rdMod : (rdMod && rdMod.default) || rdMod;
+                var T = tMod && tMod.WebGLRenderer ? tMod : (tMod && tMod.default) || tMod;
+                if (!R || !RD || !RD.createRoot || !T) throw umdErr;
+                return { React: R, ReactDOM: RD, THREE: T };
+              }).catch(function () {
+                throw umdErr;
+              });
+            });
+        }
+
+        loadDeps()
+          .then(function (deps) {
+            if (typeof window.__BOOT_FOREST_99__ !== "function") {
+              throw new Error("遊戲程式套件 (__BOOT_FOREST_99__) 未注入，請重新啟動預覽伺服器。");
+            }
+            var root = document.getElementById("root");
+            if (root) root.innerHTML = "";
+            booted = true;
+            window.__BOOT_FOREST_99__(deps);
+          })
+          .catch(function (err) {
+            showBootError("無法載入遊戲相依套件（React / Three.js）：", err);
+          });
+      })();
     </script>
   </body>
 </html>

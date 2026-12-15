@@ -1,5 +1,5 @@
 import React from "react";
-import { Sun, Skull } from "lucide-react";
+import { Sun, Skull } from "../icons.jsx";
 import { GAME_VERSION } from "../constants.js";
 import Styles from "../styles.jsx";
 

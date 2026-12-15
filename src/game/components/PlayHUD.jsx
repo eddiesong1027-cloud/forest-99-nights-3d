@@ -1,5 +1,5 @@
 import React from "react";
-import { Heart, Brain, TreePine, Apple, Moon, Sun, Sword, Drumstick, Shield, Backpack, Droplet } from "lucide-react";
+import { Heart, Brain, TreePine, Apple, Moon, Sun, Sword, Drumstick, Shield, Backpack, Droplet } from "../icons.jsx";
 import {
   TOTAL_NIGHTS,
   DAY_SECONDS,
