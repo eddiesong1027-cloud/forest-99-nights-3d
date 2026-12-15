@@ -13,7 +13,7 @@
         overflow: hidden;
         background: #060b07;
         color: #dbe5d6;
-        font-family: system-ui, -apple-system, 'Noto Sans TC', sans-serif;
+        font-family: system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
       }
       #root .app {
         height: 100vh;
@@ -65,7 +65,7 @@
     <div id="root">
       <div class="boot-loading">
         <div class="boot-loading-title">🌲 正在載入森林 99 夜 3D (v98)...</div>
-        <div id="boot-status" class="boot-loading-sub">正在初始化遊戲引擎與套件...</div>
+        <div class="boot-loading-sub">單機內嵌引擎初始化中...</div>
       </div>
     </div>
     <!--INLINE_APP_BUNDLE-->
@@ -73,12 +73,6 @@
       (function () {
         var booted = false;
         var cspLogs = [];
-        var loadLogs = [];
-
-        function setStatus(text) {
-          var el = document.getElementById("boot-status");
-          if (el) el.textContent = text;
-        }
 
         function showBootError(title, err) {
           console.error(title, err);
@@ -86,9 +80,7 @@
           if (!root) return;
           if (booted && root.querySelector(".app")) return;
           var detail = err && (err.stack || err.message) ? (err.stack || err.message) : String(err || "");
-          var extra = "";
-          if (loadLogs.length) extra += "\n\n載入紀錄:\n" + loadLogs.join("\n");
-          if (cspLogs.length) extra += "\n\nCSP 限制:\n" + cspLogs.join("\n");
+          var extra = cspLogs.length ? "\n\nCSP 紀錄:\n" + cspLogs.join("\n") : "";
           root.innerHTML = "";
           var box = document.createElement("div");
           box.className = "boot-error";
@@ -101,143 +93,24 @@
         });
         window.addEventListener("error", function (e) {
           if (booted) return;
-          if (e && e.target && e.target.tagName === "SCRIPT") return;
-          showBootError("執行時發生錯誤：", e.error || e.message);
+          showBootError("啟動遊戲時發生錯誤：", e.error || e.message);
         });
         window.addEventListener("unhandledrejection", function (e) {
           if (booted) return;
-          showBootError("未處理的載入錯誤：", e.reason);
+          showBootError("非同步載入錯誤：", e.reason);
         });
 
-        function loadOneScript(url, checkGlobal, label) {
-          return new Promise(function (resolve, reject) {
-            var s = document.createElement("script");
-            s.src = url;
-            s.async = true;
-            s.crossOrigin = "anonymous";
-            var done = false;
-            var timer = setTimeout(function () {
-              if (done) return;
-              done = true;
-              s.remove();
-              reject(new Error(label + " 載入逾時: " + url));
-            }, 10000);
-            s.onload = function () {
-              if (done) return;
-              done = true;
-              clearTimeout(timer);
-              var val = checkGlobal();
-              if (val) resolve(val);
-              else {
-                s.remove();
-                reject(new Error(label + " 腳本載入完成但全域變數未定義: " + url));
-              }
-            };
-            s.onerror = function () {
-              if (done) return;
-              done = true;
-              clearTimeout(timer);
-              s.remove();
-              reject(new Error(label + " 下載失敗: " + url));
-            };
-            document.head.appendChild(s);
-          });
-        }
-
-        function loadWithFallbacks(urls, checkGlobal, label) {
-          var existing = checkGlobal();
-          if (existing) return Promise.resolve(existing);
-          var idx = 0;
-          function next() {
-            if (idx >= urls.length) {
-              return Promise.reject(new Error(label + " 所有備援 CDN 皆載入失敗"));
-            }
-            var url = urls[idx++];
-            setStatus("正在載入 " + label + " (" + idx + "/" + urls.length + ")...");
-            return loadOneScript(url, checkGlobal, label).catch(function (err) {
-              loadLogs.push("✗ " + err.message);
-              return next();
-            });
+        try {
+          if (typeof window.__BOOT_FOREST_99__ !== "function") {
+            throw new Error("遊戲內嵌程式套件 (__BOOT_FOREST_99__) 未注入。");
           }
-          return next();
+          var root = document.getElementById("root");
+          if (root) root.innerHTML = "";
+          window.__BOOT_FOREST_99__();
+          booted = true;
+        } catch (err) {
+          showBootError("無法啟動森林 99 夜 3D：", err);
         }
-
-        function loadDeps() {
-          var reactUrls = [
-            "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js",
-            "https://unpkg.com/react@18.3.1/umd/react.production.min.js",
-            "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js",
-          ];
-          var reactDomUrls = [
-            "https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js",
-            "https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js",
-            "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js",
-          ];
-          var threeUrls = [
-            "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
-            "https://unpkg.com/three@0.128.0/build/three.min.js",
-            "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
-          ];
-
-          var reactChain = loadWithFallbacks(
-            reactUrls,
-            function () { return window.React && window.React.createElement ? window.React : null; },
-            "React 18"
-          ).then(function (R) {
-            return loadWithFallbacks(
-              reactDomUrls,
-              function () { return window.ReactDOM && window.ReactDOM.createRoot ? window.ReactDOM : null; },
-              "ReactDOM 18"
-            ).then(function (RD) {
-              return { React: R, ReactDOM: RD };
-            });
-          });
-
-          var threeLoad = loadWithFallbacks(
-            threeUrls,
-            function () { return window.THREE && window.THREE.WebGLRenderer ? window.THREE : null; },
-            "Three.js"
-          );
-
-          return Promise.all([reactChain, threeLoad])
-            .then(function (res) {
-              return { React: res[0].React, ReactDOM: res[0].ReactDOM, THREE: res[1] };
-            })
-            .catch(function (umdErr) {
-              loadLogs.push("⚠ UMD 載入失敗，嘗試 esm.sh 動態匯入...");
-              setStatus("嘗試備援 ESM 模組通道...");
-              return Promise.all([
-                import("https://esm.sh/react@18.3.1"),
-                import("https://esm.sh/react-dom@18.3.1/client"),
-                import("https://esm.sh/three@0.128.0"),
-              ]).then(function (mods) {
-                var rMod = mods[0];
-                var rdMod = mods[1];
-                var tMod = mods[2];
-                var R = rMod && rMod.createElement ? rMod : (rMod && rMod.default) || rMod;
-                var RD = rdMod && rdMod.createRoot ? rdMod : (rdMod && rdMod.default) || rdMod;
-                var T = tMod && tMod.WebGLRenderer ? tMod : (tMod && tMod.default) || tMod;
-                if (!R || !RD || !RD.createRoot || !T) throw umdErr;
-                return { React: R, ReactDOM: RD, THREE: T };
-              }).catch(function () {
-                throw umdErr;
-              });
-            });
-        }
-
-        loadDeps()
-          .then(function (deps) {
-            if (typeof window.__BOOT_FOREST_99__ !== "function") {
-              throw new Error("遊戲程式套件 (__BOOT_FOREST_99__) 未注入，請重新啟動預覽伺服器。");
-            }
-            var root = document.getElementById("root");
-            if (root) root.innerHTML = "";
-            booted = true;
-            window.__BOOT_FOREST_99__(deps);
-          })
-          .catch(function (err) {
-            showBootError("無法載入遊戲相依套件（React / Three.js）：", err);
-          });
       })();
     </script>
   </body>

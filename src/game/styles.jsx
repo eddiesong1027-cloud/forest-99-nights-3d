@@ -3,14 +3,13 @@ import React from "react";
 export default function Styles() {
   return (
     <style>{`
-      @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@400;500;600&display=swap');
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
       .app {
         position: relative;
         width: 100%;
         min-height: 640px;
-        font-family: 'Noto Sans TC', sans-serif;
+        font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
         color: #dbe5d6;
         background: radial-gradient(ellipse at 50% 0%, #16281a 0%, #0a140d 55%, #060b07 100%);
         overflow: hidden;

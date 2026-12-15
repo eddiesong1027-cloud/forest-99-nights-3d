@@ -2,6 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { babel, transformJSX } from "./jsx-transform.mjs";
 
+const VENDOR_MAP = {
+  react: "src/vendor/mini-react.js",
+  "react-dom/client": "src/vendor/mini-react.js",
+  three: "src/vendor/mini-three.js",
+};
+
 function collectAllSourceFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -24,13 +30,19 @@ function toModuleId(rootDir, absPath) {
   return path.relative(rootDir, absPath).split(path.sep).join("/");
 }
 
-function resolveRelativeImport(rootDir, importerAbsPath, specifier) {
-  if (!specifier.startsWith(".")) return specifier;
+function resolveImportTarget(rootDir, importerAbsPath, specifier) {
+  if (specifier in VENDOR_MAP) {
+    const id = VENDOR_MAP[specifier];
+    return { id, absPath: path.join(rootDir, id) };
+  }
+  if (!specifier.startsWith(".")) {
+    throw new Error(`Unsupported external package "${specifier}" in ${importerAbsPath}`);
+  }
   const targetAbs = path.resolve(path.dirname(importerAbsPath), specifier);
   if (!fs.existsSync(targetAbs)) {
     throw new Error(`Cannot resolve relative import "${specifier}" from ${importerAbsPath}`);
   }
-  return toModuleId(rootDir, targetAbs);
+  return { id: toModuleId(rootDir, targetAbs), absPath: targetAbs };
 }
 
 function createEsmToCjsPlugin(rootDir, importerAbsPath, enqueueModule) {
@@ -38,10 +50,8 @@ function createEsmToCjsPlugin(rootDir, importerAbsPath, enqueueModule) {
     let importCounter = 0;
 
     function resolveSpec(spec) {
-      if (!spec.startsWith(".")) return spec;
-      const targetAbs = path.resolve(path.dirname(importerAbsPath), spec);
-      const id = resolveRelativeImport(rootDir, importerAbsPath, spec);
-      enqueueModule(id, targetAbs);
+      const { id, absPath } = resolveImportTarget(rootDir, importerAbsPath, spec);
+      enqueueModule(id, absPath);
       return id;
     }
 
@@ -64,7 +74,6 @@ function createEsmToCjsPlugin(rootDir, importerAbsPath, enqueueModule) {
       visitor: {
         Program: {
           enter(programPath) {
-            // Mark module as __esModule so default/named interop behaves cleanly
             programPath.unshiftContainer(
               "body",
               t.expressionStatement(
@@ -332,22 +341,21 @@ export function buildBundle(rootDir, entryRel = "src/main.jsx") {
   const bundleCode = `(function () {
   window.__BOOT_FOREST_99__ = function (__deps) {
     "use strict";
-    var React = __deps.React;
-    var ReactDOM = __deps.ReactDOM;
-    var THREE = __deps.THREE;
     var __modules = {
 ${moduleEntries.join(",\n")}
     };
     var __cache = {};
     function __require(id) {
-      if (id === "react") {
-        return React && React.__esModule ? React : Object.assign({ __esModule: true, default: React }, React);
-      }
-      if (id === "react-dom/client") {
-        return ReactDOM && ReactDOM.__esModule ? ReactDOM : Object.assign({ __esModule: true, default: ReactDOM }, ReactDOM);
-      }
-      if (id === "three") {
-        return THREE;
+      if (__deps) {
+        if (id === "react" && __deps.React) {
+          return __deps.React.__esModule ? __deps.React : Object.assign({ __esModule: true, default: __deps.React }, __deps.React);
+        }
+        if (id === "react-dom/client" && __deps.ReactDOM) {
+          return __deps.ReactDOM.__esModule ? __deps.ReactDOM : Object.assign({ __esModule: true, default: __deps.ReactDOM }, __deps.ReactDOM);
+        }
+        if (id === "three" && __deps.THREE) {
+          return __deps.THREE;
+        }
       }
       if (__cache[id]) return __cache[id].exports;
       var factory = __modules[id];
