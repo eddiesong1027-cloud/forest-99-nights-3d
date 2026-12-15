@@ -26,8 +26,8 @@ export function TitleScreen({ lang, setLang, isTouch, hasSave, newGame, continue
         </p>
         <div className="v98-whatsnew">
           {L(
-            "✨ v98 全新升級：神秘水晶林 · 冰霜巨像 Boss · 冰霜法杖／雷電戰斧／吸血鐮刀 · 治療圖騰／營火燈塔 · 法師＆工程師職業 · Verity Gemini AI",
-            "✨ v98 Update: Mystic Grove · Frost Titan Boss · Frost Staff / Thunder Axe / Vampire Scythe · Healing Totem & Fire Beacon · Mage & Engineer · Verity Gemini AI"
+            "✨ v99 全面美術革新：3D 角色與 AI 戰隊皮膚 · 生態地形紋理 · 天空穹頂與雲海 · 高質感武器／裝甲／建築 · 支援單檔發佈分享",
+            "✨ v99 Visual Overhaul: 3D Character & AI Squad Skins · Biome PBR Textures · Sky Dome & Clouds · Stylized Gear & Static Publishing"
           )}
         </div>
         <div className="controls-box">

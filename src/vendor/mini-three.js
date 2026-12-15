@@ -41,6 +41,8 @@ export {
 export const FrontSide = 0;
 export const BackSide = 1;
 export const DoubleSide = 2;
+export const RepeatWrapping = 1000;
+export const ClampToEdgeWrapping = 1001;
 
 let _objId = 1;
 let _texId = 1;
@@ -248,6 +250,9 @@ export class CanvasTexture {
     this.image = image;
     this.needsUpdate = true;
     this.anisotropy = 1;
+    this.wrapS = ClampToEdgeWrapping;
+    this.wrapT = ClampToEdgeWrapping;
+    this.repeat = new Vector2(1, 1);
     this.userData = {};
     this._onDispose = null;
   }
@@ -458,6 +463,7 @@ uniform mat4 uModel;
 uniform mat3 uNormMat;
 uniform mat4 uView;
 uniform mat4 uProj;
+uniform vec2 uUvRepeat;
 
 varying vec3 vWorldPos;
 varying vec3 vWorldNorm;
@@ -468,7 +474,7 @@ void main() {
   vec4 worldPos = uModel * vec4(aPos, 1.0);
   vWorldPos = worldPos.xyz;
   vWorldNorm = normalize(uNormMat * aNorm);
-  vUv = aUv;
+  vUv = aUv * uUvRepeat;
   vec4 viewPos = uView * worldPos;
   vViewDepth = -viewPos.z;
   gl_Position = uProj * viewPos;
@@ -525,16 +531,22 @@ void main() {
     vec3 N = normalize(vWorldNorm);
     if (!gl_FrontFacing) N = -N;
 
+    float hemi = N.y * 0.5 + 0.5;
+    vec3 ambFill = mix(vec3(0.56, 0.54, 0.50), vec3(1.06, 1.09, 1.14), hemi) * uAmbient;
     float dirNdl = max(dot(N, uDirDir), 0.0);
-    vec3 irradiance = uAmbient * 0.70 + uDirColor * (0.82 * dirNdl);
+    vec3 irradiance = ambFill * 0.74 + uDirColor * (0.86 * dirNdl);
+    vec3 V = normalize(uCamPos - vWorldPos);
     vec3 specCol = vec3(0.0);
 
     if (uSpecStrength > 0.001 && dirNdl > 0.0) {
-      vec3 V = normalize(uCamPos - vWorldPos);
       vec3 H = normalize(uDirDir + V);
-      float spec = pow(max(dot(N, H), 0.0), uShininess);
-      specCol = uDirColor * spec * uSpecStrength * 0.75;
+      float spec = pow(max(dot(N, H), 0.0001), uShininess);
+      specCol = uDirColor * spec * uSpecStrength * 0.80;
     }
+
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    float rimPow = pow(max(0.0001, 1.0 - ndv), 3.2);
+    vec3 rimCol = (uDirColor * 0.24 + uAmbient * 0.14) * rimPow * (0.35 + 0.65 * hemi);
 
     for (int i = 0; i < ${MAX_POINT_LIGHTS}; i++) {
       if (i >= uPointCount) break;
@@ -551,8 +563,8 @@ void main() {
         irradiance += uPointColor[i] * (0.65 * ndl * atten);
       }
     }
-    vec3 toneIrr = irradiance / (1.0 + 0.55 * irradiance);
-    lit = base * toneIrr + uEmissive + specCol;
+    vec3 toneIrr = irradiance / (1.0 + 0.52 * irradiance);
+    lit = base * toneIrr + uEmissive + specCol + rimCol;
   }
 
   if (uUseFog > 0.5) {
@@ -693,6 +705,7 @@ export class WebGLRenderer {
       uNormMat: gl.getUniformLocation(this._meshProg, "uNormMat"),
       uView: gl.getUniformLocation(this._meshProg, "uView"),
       uProj: gl.getUniformLocation(this._meshProg, "uProj"),
+      uUvRepeat: gl.getUniformLocation(this._meshProg, "uUvRepeat"),
       uColor: gl.getUniformLocation(this._meshProg, "uColor"),
       uEmissive: gl.getUniformLocation(this._meshProg, "uEmissive"),
       uOpacity: gl.getUniformLocation(this._meshProg, "uOpacity"),
@@ -832,12 +845,23 @@ export class WebGLRenderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, glTex);
     if (tex.needsUpdate && tex.image) {
+      const w = tex.image.width || 0;
+      const h = tex.image.height || 0;
+      const isPOT = w > 0 && h > 0 && (w & (w - 1)) === 0 && (h & (h - 1)) === 0;
+      const wrapS = isPOT && tex.wrapS === RepeatWrapping ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      const wrapT = isPOT && tex.wrapT === RepeatWrapping ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+      const wantMip = isPOT && (tex.wrapS === RepeatWrapping || tex.wrapT === RepeatWrapping);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tex.image);
+      if (wantMip) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      } else {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      }
       tex.needsUpdate = false;
     }
   }
@@ -1047,8 +1071,11 @@ export class WebGLRenderer {
         this._bindTexture(mat.map);
         gl.uniform1f(loc.uHasMap, 1);
         gl.uniform1i(loc.uMap, 0);
+        const rep = mat.map.repeat;
+        gl.uniform2f(loc.uUvRepeat, rep ? rep.x : 1, rep ? rep.y : 1);
       } else {
         gl.uniform1f(loc.uHasMap, 0);
+        gl.uniform2f(loc.uUvRepeat, 1, 1);
       }
 
       if (loc.aPos >= 0) {

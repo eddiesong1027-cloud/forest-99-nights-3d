@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { createRequire } from "node:module";
 import { transformJSX } from "./jsx-transform.mjs";
 import { buildBundle } from "./bundler.mjs";
-import { computeNormalMatrix3 } from "../src/vendor/mini-three.js";
+import { computeNormalMatrix3, RepeatWrapping, TorusGeometry } from "../src/vendor/mini-three.js";
 import { Matrix4, Vector3, Euler, Quaternion } from "../src/vendor/three-math.js";
 
 const require = createRequire(import.meta.url);
@@ -78,6 +78,27 @@ for (const host of FORBIDDEN_EXTERNAL_HOSTS) {
   assert(!bundle.includes(host), `Bundle must not reference external host: ${host}`);
 }
 console.log("  OK  Bundle contains zero external CDN or font URLs");
+
+assert(RepeatWrapping === 1000, `Expected RepeatWrapping === 1000, got ${RepeatWrapping}`);
+const halfTorus = new TorusGeometry(1, 0.2, 6, 12, Math.PI);
+assert(
+  halfTorus && halfTorus.positions && halfTorus.positions.length > 0 && halfTorus.indices && halfTorus.indices.length > 0,
+  "TorusGeometry with custom arc failed"
+);
+console.log("  OK  RepeatWrapping and TorusGeometry custom arc verified");
+
+const distIndexPath = path.join(ROOT, "dist", "index.html");
+if (fs.existsSync(distIndexPath)) {
+  const distHtml = fs.readFileSync(distIndexPath, "utf8");
+  assert(distHtml.length > 300000, `dist/index.html unexpectedly small: ${distHtml.length} bytes`);
+  assert(distHtml.includes("window.__BOOT_FOREST_99__"), "dist/index.html missing __BOOT_FOREST_99__");
+  for (const host of FORBIDDEN_EXTERNAL_HOSTS) {
+    assert(!distHtml.includes(host), `dist/index.html must not reference external host: ${host}`);
+  }
+  console.log(`  OK  dist/index.html verified (${distHtml.length} bytes, zero external CDNs)`);
+} else {
+  throw new Error("dist/index.html missing — run npm run build first");
+}
 
 const rotY90 = new Matrix4().compose(
   new Vector3(),
@@ -737,8 +758,8 @@ for (let frame = 0; frame < 5; frame++) {
 }
 
 assert(
-  gl.drawCalls > 20 && gl.drawCalls < 2000,
-  `Expected frustum-culled WebGL drawCalls between 21 and 1999 after 5 Lobby frames, got ${gl.drawCalls}`
+  gl.drawCalls > 50 && gl.drawCalls < 6000,
+  `Expected frustum-culled WebGL drawCalls between 51 and 5999 after 5 Lobby frames, got ${gl.drawCalls}`
 );
 const hudText = rootEl.textContent;
 assert(hudText.includes("第") || hudText.includes("日"), `Expected in-game PlayHUD text, got: ${hudText.slice(0, 200)}`);

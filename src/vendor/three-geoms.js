@@ -286,17 +286,17 @@ export class SphereGeometry extends BufferGeometry {
 }
 
 export class TorusGeometry extends BufferGeometry {
-  constructor(radius = 1, tube = 0.4, radialSegments = 8, tubularSegments = 6) {
+  constructor(radius = 1, tube = 0.4, radialSegments = 8, tubularSegments = 6, arc = Math.PI * 2) {
     super();
     radialSegments = Math.max(3, Math.floor(radialSegments));
     tubularSegments = Math.max(3, Math.floor(tubularSegments));
-    this.parameters = { radius, tube, radialSegments, tubularSegments };
+    this.parameters = { radius, tube, radialSegments, tubularSegments, arc };
     const pos = [], norm = [], uv = [], idx = [];
     for (let j = 0; j <= radialSegments; j++) {
       const v = (j / radialSegments) * Math.PI * 2;
       const cosV = Math.cos(v), sinV = Math.sin(v);
       for (let i = 0; i <= tubularSegments; i++) {
-        const u = (i / tubularSegments) * Math.PI * 2;
+        const u = (i / tubularSegments) * arc;
         const cosU = Math.cos(u), sinU = Math.sin(u);
         const x = (radius + tube * cosV) * cosU;
         const y = (radius + tube * cosV) * sinU;

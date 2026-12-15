@@ -113,11 +113,12 @@ import {
   createGlowMushroom,
   createMysticAltarMesh,
   createFrostTitanMesh,
-  createV98WeaponMesh,
-  createV98ArmorMesh,
   createTotemMesh,
   createBeaconMesh,
 } from "./game/v98Meshes.js";
+import { createSkinTextures } from "./game/skinTextures.js";
+import { createAtmosphere } from "./game/skinAtmosphere.js";
+import { createSkinBuilders } from "./game/skinPack.js";
 import PlayHUD from "./game/components/PlayHUD.jsx";
 import { TitleScreen, WinScreen, LoseScreen } from "./game/components/EndScreens.jsx";
 
@@ -608,15 +609,71 @@ export default function Forest99Nights3D() {
     const height = mount.clientHeight || 520;
 
     const scene = new THREE.Scene();
-    const shared = createSharedAssets();
+    const skins = createSkinTextures();
+    const shared = createSharedAssets(skins);
+    const atmosphere = createAtmosphere(scene, skins);
+    const builders = createSkinBuilders(skins, shared);
+    const {
+      createPlayerCharMesh,
+      createCompanionMesh,
+      createVerityMesh,
+      decorateLobby,
+      createTree,
+      createIceRock,
+      createVolcanicRock,
+      createDeadTree,
+      createBrokenWall,
+      createLobbyBlockMesh,
+      createPvpPadMesh,
+      createCareerShopMesh,
+      createHutMesh,
+      createMerchantMesh,
+      createWorkbenchMesh,
+      createGrassTuft,
+      createFencePost,
+      createChurchMesh,
+      createEnchantTableMesh,
+      createPortalMesh,
+      createHellCastleMesh,
+      createCaveEntranceMesh,
+      createChestMesh,
+      createColosseumMesh,
+      createBucketMesh,
+      createWoodMesh,
+      createFoodMesh,
+      createStoneMesh,
+      createGemMesh,
+      createMeatMesh,
+      createRoastedMeatMesh,
+      createRibMesh,
+      createSheepMesh,
+      createPigMesh,
+      createWolfMesh,
+      createDeerMesh,
+      createCultistMesh,
+      createAlphaMesh,
+      createCultKingMesh,
+      createPolarBearMesh,
+      createLavaDemonMesh,
+      createSkeletonMesh,
+      createZombieMesh,
+      createMammothMesh,
+      createWallMesh,
+      createSpikeMesh,
+      createTowerMesh,
+      createCauldronMesh,
+      createWeaponMesh,
+      createArmorMesh,
+      createCampfireExtras,
+    } = builders;
     const DAY_FOG = new THREE.Color(0x8fae86);
     const NIGHT_FOG = new THREE.Color(0x050a07);
     const BLOOD_FOG = new THREE.Color(0x3a0505);
     const HELL_FOG = new THREE.Color(0x8a1414);
     const MYSTIC_FOG = new THREE.Color(0x1e2c44);
-    const LOBBY_FOG = new THREE.Color(0x000000);
-    scene.fog = new THREE.Fog(DAY_FOG.getHex(), 14, 105);
-    scene.background = DAY_FOG.clone();
+    const LOBBY_FOG = new THREE.Color(0x1a2a42);
+    scene.fog = new THREE.Fog(LOBBY_FOG.getHex(), 14, 105);
+    scene.background = LOBBY_FOG.clone();
 
     const camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 300);
     const rig = new THREE.Object3D();
@@ -655,73 +712,7 @@ export default function Forest99Nights3D() {
     const _tracerUp = new THREE.Vector3(0, 1, 0);
     const tracers = [];
 
-    /* ----- 玩家角色（全黑、白色眼睛）----- */
-    function createPlayerCharMesh() {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshLambertMaterial({ color: 0x050505 });
-      const legPivots = [];
-      [-0.14, 0.14].forEach((x) => {
-        const pivot = new THREE.Group();
-        pivot.position.set(x, -0.85, 0);
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.18), bodyMat);
-        leg.position.set(0, -0.375, 0);
-        pivot.add(leg);
-        g.add(pivot);
-        legPivots.push(pivot);
-      });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.8, 0.28), bodyMat);
-      torso.position.set(0, -0.45, 0);
-      g.add(torso);
-      const armPivots = [];
-      [-0.3, 0.3].forEach((x) => {
-        const pivot = new THREE.Group();
-        pivot.position.set(x, -0.295, 0);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.55, 0.15), bodyMat);
-        arm.position.set(0, -0.275, 0);
-        pivot.add(arm);
-        g.add(pivot);
-        armPivots.push(pivot);
-      });
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), bodyMat);
-      head.position.set(0, 0.13, 0);
-      g.add(head);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      [-0.09, 0.09].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.02), eyeMat);
-        eye.position.set(x, 0.14, -0.19);
-        g.add(eye);
-      });
-      g.userData.walkParts = {
-        legL: legPivots[0],
-        legR: legPivots[1],
-        armL: armPivots[0],
-        armR: armPivots[1],
-      };
-
-      // 裝備掛點（第三人稱時顯示穿戴的裝甲與手上的武器）
-      const headSlot = new THREE.Group();
-      headSlot.position.set(0, 0.13, 0);
-      g.add(headSlot);
-      const chestSlot = new THREE.Group();
-      chestSlot.position.set(0, -0.45, 0);
-      g.add(chestSlot);
-      const cloakSlot = new THREE.Group();
-      cloakSlot.position.set(0, -0.4, 0.16);
-      g.add(cloakSlot);
-      const legsSlot = new THREE.Group();
-      legsSlot.position.set(0, -0.95, 0);
-      g.add(legsSlot);
-      const handsSlot = new THREE.Group();
-      handsSlot.position.set(0.3, -0.85, -0.06);
-      g.add(handsSlot);
-      const weaponSlot = new THREE.Group();
-      weaponSlot.position.set(0.3, -0.78, -0.1);
-      weaponSlot.rotation.set(0.1, -1.0, 0.5);
-      g.add(weaponSlot);
-      g.userData.slots = { headSlot, chestSlot, cloakSlot, legsSlot, handsSlot, weaponSlot };
-
-      return g;
-    }
+    /* ----- 玩家角色 (createPlayerCharMesh from skinPack) ----- */
     const playerCharMesh = createPlayerCharMesh();
     rig.add(playerCharMesh);
     const playerNameTag = createNameSprite(playerNameRef.current || "你", "#e2984a");
@@ -833,15 +824,16 @@ export default function Forest99Nights3D() {
     fireLight.position.set(0, 1.4, 0);
     scene.add(fireLight);
 
+    skins.tex.grassTile.repeat.set(22, 22);
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(220, 220, 1, 1),
-      new THREE.MeshLambertMaterial({ color: 0x3c4f31 })
+      new THREE.MeshLambertMaterial({ color: 0xdaf0d0, map: skins.tex.grassTile })
     );
     ground.rotation.x = -Math.PI / 2;
     scene.add(ground);
 
     /* ----- 生物群系地面色塊 ----- */
-    function addBiomePatch(color, angleStart, angleEnd) {
+    function addBiomePatch(color, angleStart, angleEnd, mapTex) {
       const rOuter = BOUNDARY_R + 8;
       const rInner = CLEARING_BIOME_R;
       const steps = 16;
@@ -860,20 +852,25 @@ export default function Forest99Nights3D() {
         shape.lineTo(p[0], p[1]);
       }
       const geo = new THREE.ShapeGeometry(shape);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+      const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, map: mapTex || null }));
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.y = 0.02;
       scene.add(mesh);
     }
-    addBiomePatch(0xdfe9ee, -45, 45); // 北：寒冷
-    addBiomePatch(0x3a1a14, 45, 135); // 東：火山
-    addBiomePatch(0x241c28, -110, -45); // 西：邪教
-    addBiomePatch(0x1e3848, -155, -110); // 西南：神秘水晶林 (v98)
-    addBiomePatch(0xcdb37a, 135, 180); // 南：沙漠
-    addBiomePatch(0xcdb37a, -180, -155); // 南：沙漠
+    skins.tex.snowTile.repeat.set(3, 3);
+    skins.tex.volcanicTile.repeat.set(3, 3);
+    skins.tex.cultTile.repeat.set(3, 3);
+    skins.tex.mysticTile.repeat.set(3, 3);
+    skins.tex.desertTile.repeat.set(3, 3);
+    addBiomePatch(0xf4f9fc, -45, 45, skins.tex.snowTile); // 北：寒冷
+    addBiomePatch(0xc87a68, 45, 135, skins.tex.volcanicTile); // 東：火山
+    addBiomePatch(0xb49ec8, -110, -45, skins.tex.cultTile); // 西：邪教
+    addBiomePatch(0x9ce2ff, -155, -110, skins.tex.mysticTile); // 西南：神秘水晶林 (v98)
+    addBiomePatch(0xf2dfa8, 135, 180, skins.tex.desertTile); // 南：沙漠
+    addBiomePatch(0xf2dfa8, -180, -155, skins.tex.desertTile); // 南：沙漠
 
     // v98 神秘水晶林祭壇（靠近按 E 回復心神與口渴並領取神祕水晶裝備）
-    const mysticAltarMesh = createMysticAltarMesh();
+    const mysticAltarMesh = createMysticAltarMesh(skins);
     mysticAltarMesh.position.set(MYSTIC_ALTAR_POS.x, 0, MYSTIC_ALTAR_POS.z);
     scene.add(mysticAltarMesh);
 
@@ -895,6 +892,8 @@ export default function Forest99Nights3D() {
     flame.position.y = 0.65;
     fireGroup.add(flame);
     scene.add(fireGroup);
+    const hearthExtras = createCampfireExtras();
+    scene.add(hearthExtras);
 
     /* ----- 營火燃料條（懸浮長方形） ----- */
     const FUEL_BAR_W = 256;
@@ -930,80 +929,7 @@ export default function Forest99Nights3D() {
     drawFuelBar(100);
     let fuelBarLastDrawn = 100;
 
-    /* ----- 樹木與各群系裝飾（效能優化：全面共用幾何與材質池） ----- */
-    function createTree(frost) {
-      const g = new THREE.Group();
-      const trunk = new THREE.Mesh(shared.geo.treeTrunk, frost ? shared.mat.trunkFrost : shared.mat.trunkWood);
-      trunk.position.y = 1.1;
-      g.add(trunk);
-      const leafMat = frost
-        ? shared.mat.leafFrost
-        : shared.mat.leaves[Math.floor(Math.random() * shared.mat.leaves.length)];
-      for (let i = 0; i < 3; i++) {
-        const cone = new THREE.Mesh(shared.geo.treeCones[i], leafMat);
-        cone.position.y = 2.1 + i * 1.15;
-        g.add(cone);
-      }
-      const s = rand(0.8, 1.3);
-      g.scale.set(s, s, s);
-      g.rotation.y = rand(0, Math.PI * 2);
-      return g;
-    }
-    function createIceRock() {
-      const g = new THREE.Group();
-      for (let i = 0; i < 3; i++) {
-        const rock = new THREE.Mesh(shared.geo.rockIco, shared.mat.iceRock);
-        rock.scale.setScalar(rand(0.55, 1.25));
-        rock.position.set(rand(-0.4, 0.4), rand(0.2, 0.6), rand(-0.4, 0.4));
-        rock.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
-        g.add(rock);
-      }
-      return g;
-    }
-    function createVolcanicRock() {
-      const g = new THREE.Group();
-      for (let i = 0; i < 3; i++) {
-        const rock = new THREE.Mesh(shared.geo.rockIco, shared.mat.volcanicRock);
-        rock.scale.setScalar(rand(0.65, 1.4));
-        rock.position.set(rand(-0.4, 0.4), rand(0.25, 0.7), rand(-0.4, 0.4));
-        rock.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
-        g.add(rock);
-      }
-      if (Math.random() < 0.5) {
-        const ember = new THREE.Mesh(shared.geo.emberSphere, shared.mat.ember);
-        ember.position.set(0, 0.75, 0);
-        g.add(ember);
-      }
-      return g;
-    }
-    function createDeadTree() {
-      const g = new THREE.Group();
-      const trunk = new THREE.Mesh(shared.geo.deadTrunk, shared.mat.deadWood);
-      trunk.position.y = 1.2;
-      g.add(trunk);
-      for (let i = 0; i < 3; i++) {
-        const branch = new THREE.Mesh(shared.geo.deadBranch, shared.mat.deadWood);
-        branch.scale.y = rand(0.7, 1.3);
-        branch.position.set(rand(-0.3, 0.3), rand(1.6, 2.3), rand(-0.3, 0.3));
-        branch.rotation.z = rand(-1, 1);
-        g.add(branch);
-      }
-      const s = rand(0.8, 1.2);
-      g.scale.set(s, s, s);
-      return g;
-    }
-    function createBrokenWall() {
-      const g = new THREE.Group();
-      const main = new THREE.Mesh(new THREE.BoxGeometry(rand(2, 3.4), rand(0.8, 1.6), 0.4), shared.mat.brokenWall);
-      main.position.y = main.geometry.parameters.height / 2;
-      main.rotation.y = rand(-0.2, 0.2);
-      g.add(main);
-      const chunk = new THREE.Mesh(new THREE.BoxGeometry(rand(0.5, 1), rand(0.4, 0.8), 0.4), shared.mat.brokenWall);
-      chunk.position.set(rand(1, 2), chunk.geometry.parameters.height / 2, rand(-0.5, 0.5));
-      chunk.rotation.y = rand(-0.5, 0.5);
-      g.add(chunk);
-      return g;
-    }
+    /* ----- 樹木與各群系裝飾 (builders from skinPack) ----- */
 
     for (let i = 0; i < TREE_COUNT; i++) {
       const angle = rand(0, Math.PI * 2);
@@ -1035,7 +961,7 @@ export default function Forest99Nights3D() {
         if (Math.random() < 0.6) deco = createDeadTree();
       } else if (biome === "mystic") {
         if (Math.random() < 0.55) {
-          deco = createMysticTree(shared);
+          deco = createMysticTree(shared, skins);
           isChoppable = true;
         } else {
           deco = createGlowMushroom(shared);
@@ -1050,36 +976,7 @@ export default function Forest99Nights3D() {
       if (isChoppable) choppableTrees.push({ mesh: deco, hp: 3 });
     }
 
-    /* ----- 小木屋 ----- */
-    function createHutMesh() {
-      const g = new THREE.Group();
-      const wallMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
-      const walls = new THREE.Mesh(new THREE.BoxGeometry(4, 2.2, 4), wallMat);
-      walls.position.y = 1.1;
-      g.add(walls);
-      const door = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 1.6, 0.06),
-        new THREE.MeshLambertMaterial({ color: 0x241608 })
-      );
-      door.position.set(0, 0.8, 2.03);
-      g.add(door);
-      [-1.3, 1.3].forEach((x) => {
-        const win = new THREE.Mesh(
-          new THREE.BoxGeometry(0.5, 0.5, 0.06),
-          new THREE.MeshBasicMaterial({ color: 0xf0c878 })
-        );
-        win.position.set(x, 1.3, 2.03);
-        g.add(win);
-      });
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(3.3, 1.7, 4),
-        new THREE.MeshLambertMaterial({ color: 0x3a2a1a })
-      );
-      roof.position.y = 3.05;
-      roof.rotation.y = Math.PI / 4;
-      g.add(roof);
-      return g;
-    }
+    /* ----- 小木屋 (createHutMesh from skinPack) ----- */
     const hutMesh = createHutMesh();
     hutMesh.position.set(HUT_POS.x, 0, HUT_POS.z);
     scene.add(hutMesh);
@@ -1095,80 +992,22 @@ export default function Forest99Nights3D() {
     );
     pondBank.position.y = 0.02;
     pondGroup.add(pondBank);
+    skins.tex.waterRipple.repeat.set(3, 3);
     const pondWater = new THREE.Mesh(
       new THREE.CylinderGeometry(5.6, 5.6, 0.12, 24),
-      new THREE.MeshLambertMaterial({ color: 0x3f7fb0, transparent: true, opacity: 0.85 })
+      new THREE.MeshLambertMaterial({ color: 0x7ec2f4, map: skins.tex.waterRipple, transparent: true, opacity: 0.85 })
     );
     pondWater.position.y = 0.08;
     pondGroup.add(pondWater);
     pondGroup.position.set(POND_POS.x, 0, POND_POS.z);
     scene.add(pondGroup);
 
-    function createBucketMesh() {
-      const g = new THREE.Group();
-      const bucketMat = new THREE.MeshLambertMaterial({ color: 0x9aa1a6 });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.35, 10), bucketMat);
-      body.position.y = 0.2;
-      g.add(body);
-      const handle = new THREE.Mesh(
-        new THREE.TorusGeometry(0.2, 0.02, 5, 10, Math.PI),
-        new THREE.MeshLambertMaterial({ color: 0x555a5e })
-      );
-      handle.position.y = 0.4;
-      handle.rotation.z = Math.PI;
-      g.add(handle);
-      return g;
-    }
+    // createBucketMesh provided by skinPack
     const bucketMesh = createBucketMesh();
     bucketMesh.position.set(POND_POS.x + 5.4, 0, POND_POS.z + 1.5);
     scene.add(bucketMesh);
 
-    /* ----- 資源節點 ----- */
-    function createWoodMesh() {
-      const g = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
-      for (let i = 0; i < 3; i++) {
-        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.9, 6), mat);
-        log.rotation.z = Math.PI / 2;
-        log.rotation.y = rand(-0.4, 0.4);
-        log.position.set(rand(-0.15, 0.15), 0.1 + i * 0.05, rand(-0.15, 0.15));
-        g.add(log);
-      }
-      return g;
-    }
-    function createFoodMesh() {
-      const g = new THREE.Group();
-      const bush = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.45, 0),
-        new THREE.MeshLambertMaterial({ color: 0x3f6b34 })
-      );
-      bush.position.y = 0.4;
-      g.add(bush);
-      const berryMat = new THREE.MeshBasicMaterial({ color: 0xb23a3a });
-      for (let i = 0; i < 5; i++) {
-        const berry = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), berryMat);
-        const a = rand(0, Math.PI * 2);
-        const rr = rand(0.3, 0.45);
-        berry.position.set(Math.cos(a) * rr, 0.4 + rand(-0.15, 0.25), Math.sin(a) * rr);
-        g.add(berry);
-      }
-      return g;
-    }
-    function createStoneMesh() {
-      const g = new THREE.Group();
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x8a8a8f, roughness: 0.85, metalness: 0.05 });
-      const main = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), rockMat);
-      main.position.y = 0.3;
-      g.add(main);
-      for (let i = 0; i < 2; i++) {
-        const small = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2, 0), rockMat);
-        const a = rand(0, Math.PI * 2);
-        small.position.set(Math.cos(a) * 0.32, 0.16, Math.sin(a) * 0.32);
-        small.rotation.set(rand(0, Math.PI), rand(0, Math.PI), 0);
-        g.add(small);
-      }
-      return g;
-    }
+    /* ----- 資源節點 (builders from skinPack) ----- */
 
     function placeNode(type) {
       let x, z;
@@ -1188,454 +1027,7 @@ export default function Forest99Nights3D() {
     for (let i = 0; i < NODE_COUNT_EACH; i++) resourceNodes.push(placeNode("food"));
     for (let i = 0; i < 20; i++) resourceNodes.push(placeNode("stone"));
 
-    /* ----- 武器拾取物 ----- */
-    function createWeaponMesh(type) {
-      const v98 = createV98WeaponMesh(type);
-      if (v98) return v98;
-      const g = new THREE.Group();
-      if (type === "fists") {
-        const fist = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(0.16, 1),
-          new THREE.MeshStandardMaterial({ color: 0xd8a877, roughness: 0.6, metalness: 0.05 })
-        );
-        g.add(fist);
-      } else if (type === "woodpickaxe" || type === "stonepickaxe") {
-        const handle = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.04, 0.045, 0.85, 6),
-          new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.6, metalness: 0.1 })
-        );
-        handle.rotation.z = Math.PI / 2.4;
-        g.add(handle);
-        const headMat = new THREE.MeshStandardMaterial(
-          type === "stonepickaxe"
-            ? { color: 0x8a8a8f, roughness: 0.85, metalness: 0.05 }
-            : { color: 0x9a7a52, roughness: 0.6, metalness: 0.1 }
-        );
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.1), headMat);
-        head.position.set(0.42, 0.35, 0);
-        head.rotation.z = Math.PI / 2.4;
-        g.add(head);
-      } else if (type === "meat") {
-        const held = createMeatMesh();
-        held.scale.setScalar(1.3);
-        g.add(held);
-      } else if (type === "roastedmeat") {
-        const held = createRoastedMeatMesh();
-        held.scale.setScalar(1.3);
-        g.add(held);
-      } else if (type === "ribs") {
-        const held = createRibMesh();
-        held.scale.setScalar(1.3);
-        g.add(held);
-      } else if (type === "shield") {
-        const face = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.32, 0.32, 0.08, 8),
-          new THREE.MeshStandardMaterial({ color: 0x8a6a3a , roughness: 0.45, metalness: 0.35 })
-        );
-        face.rotation.z = Math.PI / 2;
-        g.add(face);
-        const boss = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.1, 0.1, 0.12, 8),
-          new THREE.MeshStandardMaterial({ color: 0xc9a04a , roughness: 0.45, metalness: 0.35 })
-        );
-        boss.rotation.z = Math.PI / 2;
-        boss.position.x = 0.05;
-        g.add(boss);
-      } else if (type === "stick") {
-        const shaft = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.06, 1.3, 8),
-          new THREE.MeshStandardMaterial({ color: 0x6b4a2f , roughness: 0.45, metalness: 0.35 })
-        );
-        shaft.rotation.z = Math.PI / 3.2;
-        g.add(shaft);
-      } else if (type === "spear") {
-        const shaft = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.045, 0.055, 1.7, 8),
-          new THREE.MeshStandardMaterial({ color: 0x6b4a2f , roughness: 0.45, metalness: 0.35 })
-        );
-        shaft.rotation.z = Math.PI / 3.2;
-        g.add(shaft);
-        const tip = new THREE.Mesh(
-          new THREE.ConeGeometry(0.09, 0.35, 6),
-          new THREE.MeshStandardMaterial({ color: 0x9aa1a6 , roughness: 0.45, metalness: 0.35 })
-        );
-        tip.position.set(0.75, 0.55, 0);
-        tip.rotation.z = Math.PI / 3.2;
-        g.add(tip);
-      } else if (type === "torch") {
-        const shaft = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.055, 0.065, 1.1, 8),
-          new THREE.MeshStandardMaterial({ color: 0x5c4230 , roughness: 0.45, metalness: 0.35 })
-        );
-        g.add(shaft);
-        const flameTip = new THREE.Mesh(
-          new THREE.ConeGeometry(0.16, 0.4, 7),
-          new THREE.MeshBasicMaterial({ color: 0xffb15c })
-        );
-        flameTip.position.y = 0.75;
-        g.add(flameTip);
-      } else if (type === "diamondsword") {
-        const hilt = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.05, 0.32, 8),
-          new THREE.MeshStandardMaterial({ color: 0x3a3a3a , roughness: 0.45, metalness: 0.35 })
-        );
-        hilt.rotation.z = Math.PI / 3.2;
-        g.add(hilt);
-        const guard = new THREE.Mesh(
-          new THREE.BoxGeometry(0.32, 0.06, 0.08),
-          new THREE.MeshStandardMaterial({ color: 0x8a8f94 , roughness: 0.45, metalness: 0.35 })
-        );
-        guard.position.set(0.16, 0.09, 0);
-        guard.rotation.z = Math.PI / 3.2;
-        g.add(guard);
-        const blade = new THREE.Mesh(
-          new THREE.BoxGeometry(1.15, 0.16, 0.05),
-          new THREE.MeshStandardMaterial({ color: 0xa9f2f6 , roughness: 0.45, metalness: 0.35 })
-        );
-        blade.position.set(0.75, 0.4, 0);
-        blade.rotation.z = Math.PI / 3.2;
-        g.add(blade);
-      } else if (type === "goldsword") {
-        const hilt = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.05, 0.32, 8),
-          new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.6, metalness: 0.1 })
-        );
-        hilt.rotation.z = Math.PI / 3.2;
-        g.add(hilt);
-        const guard = new THREE.Mesh(
-          new THREE.BoxGeometry(0.32, 0.06, 0.08),
-          new THREE.MeshStandardMaterial({ color: 0xe8c33a, roughness: 0.3, metalness: 0.8 })
-        );
-        guard.position.set(0.16, 0.09, 0);
-        guard.rotation.z = Math.PI / 3.2;
-        g.add(guard);
-        const blade = new THREE.Mesh(
-          new THREE.BoxGeometry(1.15, 0.16, 0.05),
-          new THREE.MeshStandardMaterial({ color: 0xe8c33a, roughness: 0.3, metalness: 0.8 })
-        );
-        blade.position.set(0.75, 0.4, 0);
-        blade.rotation.z = Math.PI / 3.2;
-        g.add(blade);
-      } else if (type === "energygun") {
-        const gunMat = new THREE.MeshStandardMaterial({ color: 0x2e3238 , roughness: 0.3, metalness: 0.75 });
-        const frame = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.7, 8), gunMat);
-        frame.rotation.z = Math.PI / 2;
-        frame.position.set(0.1, 0.4, 0);
-        g.add(frame);
-        const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.16, 14), gunMat);
-        muzzle.rotation.z = Math.PI / 2;
-        muzzle.position.set(0.52, 0.4, 0);
-        g.add(muzzle);
-        const core = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.12, 0.12, 0.05, 14),
-          new THREE.MeshBasicMaterial({ color: 0xff5a3c })
-        );
-        core.rotation.z = Math.PI / 2;
-        core.position.set(0.58, 0.4, 0);
-        g.add(core);
-        const grip = new THREE.Mesh(
-          new THREE.BoxGeometry(0.15, 0.34, 0.16),
-          new THREE.MeshStandardMaterial({ color: 0x1c1f22 , roughness: 0.45, metalness: 0.35 })
-        );
-        grip.position.set(-0.24, 0.18, 0);
-        grip.rotation.z = -0.25;
-        g.add(grip);
-        const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.24), gunMat);
-        backPlate.position.set(-0.26, 0.44, 0);
-        g.add(backPlate);
-      } else if (type === "goodaxe") {
-        const handle = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.045, 0.045, 1.05, 8),
-          new THREE.MeshStandardMaterial({ color: 0x6b4a2f , roughness: 0.45, metalness: 0.35 })
-        );
-        handle.rotation.z = Math.PI / 3.2;
-        g.add(handle);
-        const head = new THREE.Mesh(
-          new THREE.BoxGeometry(0.34, 0.28, 0.06),
-          new THREE.MeshStandardMaterial({ color: 0xb7bec4 , roughness: 0.45, metalness: 0.35 })
-        );
-        head.position.set(0.62, 0.68, 0);
-        head.rotation.z = Math.PI / 3.2;
-        g.add(head);
-        const edge = new THREE.Mesh(
-          new THREE.ConeGeometry(0.17, 0.12, 3),
-          new THREE.MeshStandardMaterial({ color: 0xe4e9ec , roughness: 0.45, metalness: 0.35 })
-        );
-        edge.position.set(0.78, 0.78, 0);
-        edge.rotation.z = Math.PI / 3.2 - Math.PI / 2;
-        g.add(edge);
-      } else if (type === "heavymace") {
-        const hm = new THREE.MeshStandardMaterial({ color: 0x4a3324, roughness: 0.5, metalness: 0.2 });
-        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 1.0, 8), hm);
-        handle.rotation.z = Math.PI / 3.2;
-        g.add(handle);
-        const headMat = new THREE.MeshStandardMaterial({ color: 0x6a6f76, roughness: 0.3, metalness: 0.85 });
-        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.42, 10), headMat);
-        head.position.set(0.7, 0.8, 0);
-        head.rotation.z = Math.PI / 3.2 + Math.PI / 2;
-        g.add(head);
-        const bandMat = new THREE.MeshStandardMaterial({ color: 0xd8b24a, roughness: 0.3, metalness: 0.8 });
-        [-0.17, 0.17].forEach((o) => {
-          const band = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.215, 0.05, 10), bandMat);
-          band.position.set(0.7 + Math.cos(Math.PI / 3.2) * o * -1, 0.8 + Math.sin(Math.PI / 3.2) * o * -1, 0);
-          band.rotation.z = Math.PI / 3.2 + Math.PI / 2;
-          g.add(band);
-        });
-      } else if (type === "mace") {
-        const handle = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.045, 0.05, 0.85, 8),
-          new THREE.MeshStandardMaterial({ color: 0x4a3324 , roughness: 0.45, metalness: 0.35 })
-        );
-        handle.rotation.z = Math.PI / 3.2;
-        g.add(handle);
-        const head = new THREE.Mesh(
-          new THREE.SphereGeometry(0.18, 8, 8),
-          new THREE.MeshStandardMaterial({ color: 0x5a5f64 , roughness: 0.45, metalness: 0.35 })
-        );
-        head.position.set(0.62, 0.68, 0);
-        g.add(head);
-        const spikeMat = new THREE.MeshStandardMaterial({ color: 0x8a8f94 , roughness: 0.25, metalness: 0.8 });
-        for (let i = 0; i < 6; i++) {
-          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.13, 4), spikeMat);
-          const a = (i / 6) * Math.PI * 2;
-          spike.position.set(0.62 + Math.cos(a) * 0.16, 0.68 + Math.sin(a) * 0.16, 0);
-          spike.rotation.z = a - Math.PI / 2;
-          g.add(spike);
-        }
-      } else if (type === "poisonspear") {
-        const shaft = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.045, 0.055, 1.7, 8),
-          new THREE.MeshStandardMaterial({ color: 0x3a4a2a , roughness: 0.45, metalness: 0.35 })
-        );
-        shaft.rotation.z = Math.PI / 3.2;
-        g.add(shaft);
-        const tip = new THREE.Mesh(
-          new THREE.ConeGeometry(0.09, 0.35, 6),
-          new THREE.MeshBasicMaterial({ color: 0x6de85a })
-        );
-        tip.position.set(0.75, 0.55, 0);
-        tip.rotation.z = Math.PI / 3.2;
-        g.add(tip);
-        const drip = new THREE.Mesh(
-          new THREE.SphereGeometry(0.04, 6, 6),
-          new THREE.MeshBasicMaterial({ color: 0x6de85a })
-        );
-        drip.position.set(0.6, 0.44, 0);
-        g.add(drip);
-      } else if (type === "infernospear") {
-        const shaft = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.045, 0.055, 1.8, 8),
-          new THREE.MeshStandardMaterial({ color: 0x3a1208, roughness: 0.5, metalness: 0.3, emissive: 0x300500 })
-        );
-        shaft.rotation.z = Math.PI / 3.2;
-        g.add(shaft);
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.55, 6), new THREE.MeshBasicMaterial({ color: 0xff4a12 }));
-        blade.position.set(0.8, 0.62, 0);
-        blade.rotation.z = Math.PI / 3.2;
-        g.add(blade);
-        const core = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.4, 6), new THREE.MeshBasicMaterial({ color: 0xffd25a }));
-        core.position.set(0.8, 0.62, 0.001);
-        core.rotation.z = Math.PI / 3.2;
-        g.add(core);
-        [-1, 1].forEach((side) => {
-          const barb = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 5), new THREE.MeshBasicMaterial({ color: 0xff7a1a }));
-          barb.position.set(0.62, 0.46, side * 0.1);
-          barb.rotation.z = Math.PI / 3.2;
-          barb.rotation.x = side * 0.7;
-          g.add(barb);
-        });
-        for (let i = 0; i < 4; i++) {
-          const ember = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff9a2a }));
-          ember.position.set(0.45 + i * 0.12, 0.34 + i * 0.1 + rand(-0.03, 0.03), rand(-0.07, 0.07));
-          g.add(ember);
-        }
-      } else if (type === "soup") {
-        const bowl = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.16, 0.1, 0.12, 10),
-          new THREE.MeshStandardMaterial({ color: 0xe8e0c8 , roughness: 0.45, metalness: 0.35 })
-        );
-        g.add(bowl);
-        const soupTop = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.15, 0.15, 0.03, 10),
-          new THREE.MeshStandardMaterial({ color: 0xd68a3a , roughness: 0.45, metalness: 0.35 })
-        );
-        soupTop.position.y = 0.07;
-        g.add(soupTop);
-      } else if (type === "fishingrod") {
-        const rod = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.025, 0.035, 1.6, 8),
-          new THREE.MeshStandardMaterial({ color: 0x6b4a2f , roughness: 0.45, metalness: 0.35 })
-        );
-        rod.rotation.z = Math.PI / 2.6;
-        g.add(rod);
-        const line = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.006, 0.006, 0.6, 4),
-          new THREE.MeshBasicMaterial({ color: 0xd8d8d8 })
-        );
-        line.position.set(0.68, -0.35, 0);
-        g.add(line);
-      }
-      g.position.y = 1;
-      return g;
-    }
-
-    function createArmorMesh(type) {
-      const v98 = createV98ArmorMesh(type);
-      if (v98) return v98;
-      const g = new THREE.Group();
-      const diamondMat = new THREE.MeshStandardMaterial({ color: 0xa9f2f6 , roughness: 0.08, metalness: 0.15 });
-      if (type === "diamondchest") {
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.24), diamondMat);
-        g.add(chest);
-        [-0.32, 0.32].forEach((x) => {
-          const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.2), diamondMat);
-          shoulder.position.set(x, 0.27, 0);
-          g.add(shoulder);
-        });
-      } else if (type === "diamondhelmet") {
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.2, 8), diamondMat);
-        g.add(band);
-        const peak = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.3, 5), diamondMat);
-        peak.position.y = 0.24;
-        g.add(peak);
-        const guard = new THREE.Mesh(
-          new THREE.BoxGeometry(0.07, 0.22, 0.06),
-          new THREE.MeshStandardMaterial({ color: 0x5fbfc7 , roughness: 0.45, metalness: 0.35 })
-        );
-        guard.position.set(0, -0.1, 0.23);
-        g.add(guard);
-      } else if (type === "diamondlegs") {
-        [-0.12, 0.12].forEach((x) => {
-          const greave = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.18), diamondMat);
-          greave.position.set(x, 0, 0);
-          g.add(greave);
-        });
-      } else if (type === "furcloak") {
-        const cloakMat = new THREE.MeshStandardMaterial({ color: 0x7a5c3a , roughness: 0.85, metalness: 0 });
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.18), cloakMat);
-        g.add(body);
-        const collar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.2), cloakMat);
-        collar.position.set(0, 0.32, 0);
-        g.add(collar);
-      } else if (type === "polarhat") {
-        const furMat = new THREE.MeshStandardMaterial({ color: 0xf0ece0 , roughness: 0.95, metalness: 0 });
-        const dome = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 0.36), furMat);
-        g.add(dome);
-        [-0.14, 0.14].forEach((x) => {
-          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), furMat);
-          ear.position.set(x, 0.2, 0);
-          g.add(ear);
-        });
-        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.14), furMat);
-        snout.position.set(0, -0.06, 0.22);
-        g.add(snout);
-        const nose = new THREE.Mesh(
-          new THREE.BoxGeometry(0.06, 0.05, 0.03),
-          new THREE.MeshBasicMaterial({ color: 0x2a2a2a })
-        );
-        nose.position.set(0, -0.06, 0.3);
-        g.add(nose);
-      } else if (type === "polargloves") {
-        const furMat = new THREE.MeshStandardMaterial({ color: 0xf0ece0 , roughness: 0.95, metalness: 0 });
-        [-0.15, 0.15].forEach((x) => {
-          const paw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 0.2), furMat);
-          paw.position.set(x, 0, 0);
-          g.add(paw);
-        });
-      } else if (type === "thornchest") {
-        const chestMat = new THREE.MeshStandardMaterial({ color: 0x3a4a2a , roughness: 0.45, metalness: 0.35 });
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.24), chestMat);
-        g.add(chest);
-        const thornMat = new THREE.MeshStandardMaterial({ color: 0x1c2a14 , roughness: 0.45, metalness: 0.35 });
-        for (let i = 0; i < 8; i++) {
-          const thorn = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.13, 4), thornMat);
-          thorn.position.set(rand(-0.22, 0.22), rand(-0.22, 0.22), 0.13);
-          thorn.rotation.x = Math.PI / 2 + rand(-0.3, 0.3);
-          g.add(thorn);
-        }
-      } else if (type === "hellhelmet") {
-        const hellMat = new THREE.MeshStandardMaterial({ color: 0x2a0e0e , roughness: 0.45, metalness: 0.35 });
-        const dome = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), hellMat);
-        g.add(dome);
-        const hornMat = new THREE.MeshBasicMaterial({ color: 0xff5a2e });
-        [-0.14, 0.14].forEach((x) => {
-          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 5), hornMat);
-          horn.position.set(x, 0.24, 0);
-          horn.rotation.z = x < 0 ? 0.3 : -0.3;
-          g.add(horn);
-        });
-        const visor = new THREE.Mesh(
-          new THREE.BoxGeometry(0.3, 0.06, 0.06),
-          new THREE.MeshBasicMaterial({ color: 0xff5a2e })
-        );
-        visor.position.set(0, -0.02, 0.19);
-        g.add(visor);
-      } else if (type === "advthornchest") {
-        const chestMat = new THREE.MeshStandardMaterial({ color: 0x8a1c1c , roughness: 0.45, metalness: 0.35 });
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.57, 0.26), chestMat);
-        g.add(chest);
-        const thornMat = new THREE.MeshStandardMaterial({ color: 0x3a0a0a , roughness: 0.45, metalness: 0.35 });
-        for (let i = 0; i < 12; i++) {
-          const thorn = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.16, 4), thornMat);
-          thorn.position.set(rand(-0.24, 0.24), rand(-0.24, 0.24), 0.14);
-          thorn.rotation.x = Math.PI / 2 + rand(-0.3, 0.3);
-          g.add(thorn);
-        }
-      } else if (type === "infernohelmet") {
-        const hellMat = new THREE.MeshStandardMaterial({ color: 0x6a6f74 , roughness: 0.45, metalness: 0.35 });
-        const dome = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), hellMat);
-        g.add(dome);
-        const hornMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40 , roughness: 0.45, metalness: 0.35 });
-        [-0.14, 0.14].forEach((x) => {
-          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 5), hornMat);
-          horn.position.set(x, 0.24, 0);
-          horn.rotation.z = x < 0 ? 0.3 : -0.3;
-          g.add(horn);
-        });
-        const visor = new THREE.Mesh(
-          new THREE.BoxGeometry(0.3, 0.06, 0.06),
-          new THREE.MeshBasicMaterial({ color: 0xff5a2e })
-        );
-        visor.position.set(0, -0.02, 0.19);
-        g.add(visor);
-      } else if (type === "poisonthorn") {
-        const chestMat = new THREE.MeshStandardMaterial({ color: 0x2a5a2a , roughness: 0.45, metalness: 0.35 });
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.24), chestMat);
-        g.add(chest);
-        const thornMat = new THREE.MeshBasicMaterial({ color: 0x6de85a });
-        for (let i = 0; i < 8; i++) {
-          const thorn = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.13, 4), thornMat);
-          thorn.position.set(rand(-0.22, 0.22), rand(-0.22, 0.22), 0.13);
-          thorn.rotation.x = Math.PI / 2 + rand(-0.3, 0.3);
-          g.add(thorn);
-        }
-      } else if (type === "goldchest") {
-        const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c33a, roughness: 0.3, metalness: 0.8 });
-        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.24), goldMat);
-        g.add(chest);
-        [-0.32, 0.32].forEach((x) => {
-          const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.2), goldMat);
-          shoulder.position.set(x, 0.27, 0);
-          g.add(shoulder);
-        });
-      } else if (type === "goldhelmet") {
-        const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c33a, roughness: 0.3, metalness: 0.8 });
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.2, 8), goldMat);
-        g.add(band);
-        const peak = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.3, 5), goldMat);
-        peak.position.y = 0.24;
-        g.add(peak);
-      } else if (type === "goldlegs") {
-        const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c33a, roughness: 0.3, metalness: 0.8 });
-        [-0.12, 0.12].forEach((x) => {
-          const greave = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.18), goldMat);
-          greave.position.set(x, 0, 0);
-          g.add(greave);
-        });
-      }
-      g.position.y = 1;
-      return g;
-    }
+    /* ----- 武器與裝甲拾取物 (builders from skinPack) ----- */
 
     // 手持武器模型（顯示在畫面右下角，讓你看得到自己拿的是什麼）
     function updateHeldWeapon() {
@@ -1778,29 +1170,7 @@ export default function Forest99Nights3D() {
       });
     }
 
-    /* ----- 羊（溫馴，不會攻擊人，打死掉肉）----- */
-    function createSheepMesh() {
-      const g = new THREE.Group();
-      const woolMat = new THREE.MeshLambertMaterial({ color: 0xf2f0ea });
-      const legMat = new THREE.MeshLambertMaterial({ color: 0x3a3a3a });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.42, 0.7), woolMat);
-      body.position.set(0, 0.5, 0);
-      g.add(body);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.26), new THREE.MeshLambertMaterial({ color: 0x2b2b2b }));
-      head.position.set(0, 0.55, 0.46);
-      g.add(head);
-      [
-        [-0.18, 0.44],
-        [0.18, 0.44],
-        [-0.18, -0.26],
-        [0.18, -0.26],
-      ].forEach(([x, z]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.32, 0.1), legMat);
-        leg.position.set(x, 0.16, z);
-        g.add(leg);
-      });
-      return g;
-    }
+    /* ----- 羊 (createSheepMesh from skinPack) ----- */
     for (let i = 0; i < 5; i++) {
       const angle = rand(0, Math.PI * 2);
       const r = rand(CLEARING_R + 4, BOUNDARY_R - 6);
@@ -1816,31 +1186,7 @@ export default function Forest99Nights3D() {
       });
     }
 
-    /* ----- 豬（溫馴，不會攻擊人，打死掉肉）----- */
-    function createPigMesh() {
-      const g = new THREE.Group();
-      const skinMat = new THREE.MeshLambertMaterial({ color: 0xe8a6ac });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.36, 0.66), skinMat);
-      body.position.set(0, 0.42, 0);
-      g.add(body);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.22), skinMat);
-      head.position.set(0, 0.44, 0.42);
-      g.add(head);
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.08), new THREE.MeshLambertMaterial({ color: 0xd88b93 }));
-      snout.position.set(0, 0.4, 0.56);
-      g.add(snout);
-      [
-        [-0.16, 0.36],
-        [0.16, 0.36],
-        [-0.16, -0.22],
-        [0.16, -0.22],
-      ].forEach(([x, z]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.24, 0.1), skinMat);
-        leg.position.set(x, 0.12, z);
-        g.add(leg);
-      });
-      return g;
-    }
+    /* ----- 豬 (createPigMesh from skinPack) ----- */
     for (let i = 0; i < 5; i++) {
       const angle = rand(0, Math.PI * 2);
       const r = rand(CLEARING_R + 4, BOUNDARY_R - 6);
@@ -1856,109 +1202,7 @@ export default function Forest99Nights3D() {
       });
     }
 
-    /* ----- 狼（方塊風格）----- */
-    function createWolfMesh() {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2b2b2b });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 1.25), bodyMat);
-      body.position.y = 0.5;
-      g.add(body);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.38, 0.42), bodyMat);
-      head.position.set(0, 0.68, 0.78);
-      g.add(head);
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.24), bodyMat);
-      snout.position.set(0, 0.6, 1.05);
-      g.add(snout);
-      const hornMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
-      [-0.13, 0.13].forEach((x) => {
-        const horn = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.07), hornMat);
-        horn.position.set(x, 0.98, 0.7);
-        horn.rotation.z = x < 0 ? 0.25 : -0.25;
-        g.add(horn);
-      });
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
-      [-0.12, 0.12].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.1, 3), eyeMat);
-        eye.rotation.x = -Math.PI / 2;
-        eye.rotation.z = Math.PI;
-        eye.position.set(x, 0.72, 1.0);
-        g.add(eye);
-      });
-      const legMat = bodyMat;
-      [
-        [-0.22, 0.42],
-        [0.22, 0.42],
-        [-0.22, -0.42],
-        [0.22, -0.42],
-      ].forEach(([x, z]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.14), legMat);
-        leg.position.set(x, 0.24, z);
-        g.add(leg);
-      });
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.5), bodyMat);
-      tail.position.set(0, 0.55, -0.82);
-      tail.rotation.x = Math.PI / 2.6;
-      g.add(tail);
-      return g;
-    }
-
-    /* ----- 鹿 ----- */
-    function createDeerMesh() {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshLambertMaterial({ color: 0x9c7a52 });
-      const legMat = new THREE.MeshLambertMaterial({ color: 0x7a5c3a });
-
-      // 雙腳直立
-      [-0.14, 0.14].forEach((x) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.18), legMat);
-        leg.position.set(x, 0.35, 0);
-        g.add(leg);
-      });
-
-      // 身軀（直立）
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.3), bodyMat);
-      body.position.set(0, 0.98, 0);
-      g.add(body);
-
-      // 雙臂
-      [-0.28, 0.28].forEach((x) => {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.14), bodyMat);
-        arm.position.set(x, 0.92, 0.02);
-        arm.rotation.x = 0.12;
-        g.add(arm);
-      });
-
-      // 脖子與頭
-      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), bodyMat);
-      neck.position.set(0, 1.36, 0.02);
-      g.add(neck);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.3), bodyMat);
-      head.position.set(0, 1.62, 0.08);
-      g.add(head);
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.16), bodyMat);
-      snout.position.set(0, 1.56, 0.28);
-      g.add(snout);
-
-      // 鹿角
-      const antlerMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
-      [-0.1, 0.1].forEach((x) => {
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.3, 4), antlerMat);
-        stem.position.set(x, 1.9, 0.02);
-        stem.rotation.z = x < 0 ? 0.3 : -0.3;
-        g.add(stem);
-        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.17, 4), antlerMat);
-        branch.position.set(x * 1.7, 2.02, -0.02);
-        branch.rotation.z = x < 0 ? 1.1 : -1.1;
-        g.add(branch);
-      });
-
-      // 短尾
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.1), new THREE.MeshLambertMaterial({ color: 0xe8ddc8 }));
-      tail.position.set(0, 0.98, -0.19);
-      g.add(tail);
-
-      return g;
-    }
+    /* ----- 狼與鹿 (builders from skinPack) ----- */
 
     function spawnWolves(count) {
       for (let i = 0; i < count; i++) {
@@ -1982,41 +1226,7 @@ export default function Forest99Nights3D() {
       wolves.length = 0;
     }
 
-    /* ----- 邪教徒 ----- */
-    function createCultistMesh() {
-      const g = new THREE.Group();
-      const robeMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
-      const robe = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.3, 6), robeMat);
-      robe.position.y = 0.65;
-      g.add(robe);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), robeMat);
-      head.position.y = 1.42;
-      g.add(head);
-      const hoodPeak = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.22, 5), robeMat);
-      hoodPeak.position.y = 1.66;
-      g.add(hoodPeak);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xc23a3a });
-      [-0.07, 0.07].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat);
-        eye.position.set(x, 1.42, 0.15);
-        g.add(eye);
-      });
-      const handle = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.035, 0.035, 0.7, 5),
-        new THREE.MeshLambertMaterial({ color: 0x4a3324 })
-      );
-      handle.position.set(0.38, 0.95, 0.1);
-      handle.rotation.z = 0.5;
-      g.add(handle);
-      const axeHead = new THREE.Mesh(
-        new THREE.BoxGeometry(0.22, 0.2, 0.05),
-        new THREE.MeshLambertMaterial({ color: 0x8a8f94 })
-      );
-      axeHead.position.set(0.58, 1.18, 0.1);
-      axeHead.rotation.z = 0.5;
-      g.add(axeHead);
-      return g;
-    }
+    /* ----- 邪教徒 (createCultistMesh from skinPack) ----- */
 
     function spawnCultists(count) {
       for (let i = 0; i < count; i++) {
@@ -2044,52 +1254,7 @@ export default function Forest99Nights3D() {
       }
     }
 
-    /* ----- 狼王（Alpha 狼人）----- */
-    function createAlphaMesh() {
-      const g = new THREE.Group();
-      const furMat = new THREE.MeshLambertMaterial({ color: 0x2c2c30 });
-      [-0.19, 0.19].forEach((x) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.0, 0.26), furMat);
-        leg.position.set(x, 0.5, 0);
-        g.add(leg);
-      });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.05, 0.4), furMat);
-      torso.position.set(0, 1.32, 0);
-      g.add(torso);
-      [-0.45, 0.45].forEach((x) => {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.8, 0.22), furMat);
-        arm.position.set(x, 1.2, 0.05);
-        arm.rotation.z = x < 0 ? 0.18 : -0.18;
-        g.add(arm);
-        const clawMat = new THREE.MeshBasicMaterial({ color: 0xe8e2d0 });
-        for (let i = -1; i <= 1; i++) {
-          const claw = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 4), clawMat);
-          claw.position.set(x + i * 0.06, 0.78, 0.16);
-          claw.rotation.x = Math.PI / 2.3;
-          g.add(claw);
-        }
-      });
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.46), furMat);
-      head.position.set(0, 1.98, 0.06);
-      g.add(head);
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.28), furMat);
-      snout.position.set(0, 1.9, 0.32);
-      g.add(snout);
-      [-0.13, 0.13].forEach((x) => {
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 4), furMat);
-        ear.position.set(x, 2.24, 0);
-        g.add(ear);
-      });
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb020 });
-      [-0.1, 0.1].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.07, 3), eyeMat);
-        eye.rotation.x = -Math.PI / 2;
-        eye.rotation.z = Math.PI;
-        eye.position.set(x, 2.02, 0.3);
-        g.add(eye);
-      });
-      return g;
-    }
+    /* ----- 狼王 (createAlphaMesh from skinPack) ----- */
     function spawnAlpha() {
       const angle = rand(0, Math.PI * 2);
       const r = BOUNDARY_R - 1;
@@ -2114,41 +1279,7 @@ export default function Forest99Nights3D() {
       }
     }
 
-    /* ----- 血月：邪教王 ----- */
-    function createCultKingMesh() {
-      const g = new THREE.Group();
-      const robeMat = new THREE.MeshLambertMaterial({ color: 0x2a0505 });
-      const robe = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.9, 7), robeMat);
-      robe.position.y = 0.95;
-      g.add(robe);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), robeMat);
-      head.position.y = 2.05;
-      g.add(head);
-      const crownMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
-      for (let i = 0; i < 5; i++) {
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.28, 4), crownMat);
-        const a = (i / 5) * Math.PI * 2;
-        spike.position.set(Math.cos(a) * 0.16, 2.36, Math.sin(a) * 0.16);
-        g.add(spike);
-      }
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
-      [-0.1, 0.1].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMat);
-        eye.position.set(x, 2.05, 0.21);
-        g.add(eye);
-      });
-      const staffMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
-      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 6), staffMat);
-      staff.position.set(0.55, 1.3, 0.1);
-      g.add(staff);
-      const orb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.16, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0xff2222 })
-      );
-      orb.position.set(0.55, 2.4, 0.1);
-      g.add(orb);
-      return g;
-    }
+    /* ----- 血月：邪教王 (createCultKingMesh from skinPack) ----- */
     function spawnCultKing() {
       const angleDeg = rand(-135, -45);
       const r = rand(CLEARING_BIOME_R + 5, BOUNDARY_R - 6);
@@ -2178,7 +1309,7 @@ export default function Forest99Nights3D() {
     /* ----- v98 新 Boss：冰霜巨像（每第 5 夜登場） ----- */
     function spawnFrostTitan() {
       const pos = posAtBiomeAngle(rand(-35, 35), rand(CLEARING_BIOME_R - 8, CLEARING_BIOME_R + 10));
-      const mesh = createFrostTitanMesh();
+      const mesh = createFrostTitanMesh(skins);
       mesh.position.set(pos.x, 0, pos.z);
       scene.add(mesh);
       const maxHp = 48 + Math.floor(world.night * 1.4);
@@ -2245,40 +1376,7 @@ export default function Forest99Nights3D() {
     spawnWestGuards();
 
     /* ----- 北方寒冷群系：北極熊 ----- */
-    function createPolarBearMesh() {
-      const g = new THREE.Group();
-      const furMat = new THREE.MeshLambertMaterial({ color: 0xeef3f2 });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 1.6), furMat);
-      body.position.y = 0.7;
-      g.add(body);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.44, 0.5), furMat);
-      head.position.set(0, 0.85, 0.95);
-      g.add(head);
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.26), furMat);
-      snout.position.set(0, 0.76, 1.22);
-      g.add(snout);
-      const noseMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
-      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.04), noseMat);
-      nose.position.set(0, 0.78, 1.35);
-      g.add(nose);
-      [-0.16, 0.16].forEach((x) => {
-        const ear = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), furMat);
-        ear.position.set(x, 1.08, 0.85);
-        g.add(ear);
-      });
-      const legMat = furMat;
-      [
-        [-0.32, 0.55],
-        [0.32, 0.55],
-        [-0.32, -0.55],
-        [0.32, -0.55],
-      ].forEach(([x, z]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.62, 0.26), legMat);
-        leg.position.set(x, 0.32, z);
-        g.add(leg);
-      });
-      return g;
-    }
+    // createPolarBearMesh provided by skinPack
     function spawnPolarBears(count) {
       for (let i = 0; i < count; i++) {
         const angleDeg = rand(-45, 45);
@@ -2302,48 +1400,7 @@ export default function Forest99Nights3D() {
       polarBears.length = 0;
     }
 
-    /* ----- 東邊火山群系：熔岩惡魔 ----- */
-    function createLavaDemonMesh() {
-      const g = new THREE.Group();
-      const rockMat = new THREE.MeshLambertMaterial({ color: 0x1c1210 });
-      const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff5a1e });
-      [-0.19, 0.19].forEach((x) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.95, 0.26), rockMat);
-        leg.position.set(x, 0.48, 0);
-        g.add(leg);
-        const crack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 0.02), lavaMat);
-        crack.position.set(x, 0.48, 0.14);
-        g.add(crack);
-      });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 0.4), rockMat);
-      torso.position.set(0, 1.26, 0);
-      g.add(torso);
-      const chestCrack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.02), lavaMat);
-      chestCrack.position.set(0, 1.3, 0.21);
-      g.add(chestCrack);
-      const chestCrack2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.02), lavaMat);
-      chestCrack2.position.set(0, 1.15, 0.21);
-      g.add(chestCrack2);
-      [-0.42, 0.42].forEach((x) => {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.75, 0.22), rockMat);
-        arm.position.set(x, 1.18, 0.05);
-        arm.rotation.z = x < 0 ? 0.15 : -0.15;
-        g.add(arm);
-      });
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.38, 0.42), rockMat);
-      head.position.set(0, 1.92, 0.05);
-      g.add(head);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffcf3a });
-      [-0.1, 0.1].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.02), eyeMat);
-        eye.position.set(x, 1.94, 0.27);
-        g.add(eye);
-      });
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.4, 6), lavaMat);
-      flame.position.set(0, 2.28, 0);
-      g.add(flame);
-      return g;
-    }
+    /* ----- 東邊火山群系 (createLavaDemonMesh from skinPack) ----- */
     function spawnLavaDemons(count) {
       for (let i = 0; i < count; i++) {
         const angleDeg = rand(45, 135);
@@ -2367,72 +1424,18 @@ export default function Forest99Nights3D() {
       lavaDemons.length = 0;
     }
 
-    /* ----- 商人 ----- */
-    function createMerchantMesh() {
-      const g = new THREE.Group();
-      const robeMat = new THREE.MeshLambertMaterial({ color: 0x8a6a45 });
-      const robe = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.3, 6), robeMat);
-      robe.position.y = 0.65;
-      g.add(robe);
-      const head = new THREE.Mesh(
-        new THREE.BoxGeometry(0.28, 0.28, 0.28),
-        new THREE.MeshLambertMaterial({ color: 0xc9a876 })
-      );
-      head.position.y = 1.42;
-      g.add(head);
-      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.24, 6), robeMat);
-      hat.position.y = 1.66;
-      g.add(hat);
-      const stick = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.03, 0.03, 1.2, 5),
-        new THREE.MeshLambertMaterial({ color: 0x4a3324 })
-      );
-      stick.position.set(0.42, 0.6, 0);
-      g.add(stick);
-      const lantern = new THREE.Mesh(
-        new THREE.SphereGeometry(0.08, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0xf0c878 })
-      );
-      lantern.position.set(0.42, 1.18, 0);
-      g.add(lantern);
-      return g;
-    }
+    /* ----- 商人 (createMerchantMesh from skinPack) ----- */
     const merchantMesh = createMerchantMesh();
     merchantMesh.position.set(MERCHANT_POS.x, 0, MERCHANT_POS.z);
     merchantMesh.visible = world.phase === "day";
     scene.add(merchantMesh);
 
-    /* ----- 工作台 ----- */
-    function createWorkbenchMesh() {
-      const g = new THREE.Group();
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.9), woodMat);
-      top.position.y = 0.8;
-      g.add(top);
-      [
-        [-0.6, -0.35],
-        [0.6, -0.35],
-        [-0.6, 0.35],
-        [0.6, 0.35],
-      ].forEach(([x, z]) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), woodMat);
-        leg.position.set(x, 0.4, z);
-        g.add(leg);
-      });
-      const toolMat = new THREE.MeshLambertMaterial({ color: 0x8a8f94 });
-      const hammerHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 5), woodMat);
-      hammerHandle.rotation.z = Math.PI / 4;
-      hammerHandle.position.set(-0.2, 0.98, 0);
-      g.add(hammerHandle);
-      const hammerHead = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1), toolMat);
-      hammerHead.position.set(-0.02, 1.1, 0);
-      g.add(hammerHead);
-      return g;
-    }
+    /* ----- 工作台 (createWorkbenchMesh from skinPack) ----- */
     /* ----- 大廳（遊戲開始的地方）----- */
+    skins.tex.lobbyTile.repeat.set(4, 4);
     const lobbyGround = new THREE.Mesh(
       new THREE.CircleGeometry(16, 24),
-      new THREE.MeshLambertMaterial({ color: 0x3e5a34 })
+      new THREE.MeshLambertMaterial({ color: 0xffffff, map: skins.tex.lobbyTile })
     );
     lobbyGround.rotation.x = -Math.PI / 2;
     lobbyGround.position.set(LOBBY_POS.x, 0.01, LOBBY_POS.z);
@@ -2441,29 +1444,11 @@ export default function Forest99Nights3D() {
     lobbyLight.position.set(LOBBY_POS.x, 4, LOBBY_POS.z);
     scene.add(lobbyLight);
 
-    // 天上的月亮
-    const lobbyMoon = new THREE.Mesh(
-      new THREE.SphereGeometry(3.2, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xf2f0e0 })
-    );
-    lobbyMoon.position.set(LOBBY_POS.x + 12, 34, LOBBY_POS.z - 20);
-    scene.add(lobbyMoon);
     const moonGlow = new THREE.PointLight(0xe8e6d8, 0.7, 60, 2);
-    moonGlow.position.copy(lobbyMoon.position);
+    moonGlow.position.set(LOBBY_POS.x + 12, 34, LOBBY_POS.z - 20);
     scene.add(moonGlow);
 
-    // 綠色的草
-    function createGrassTuft() {
-      const g = new THREE.Group();
-      for (let i = 0; i < 4; i++) {
-        const blade = new THREE.Mesh(shared.geo.grassBlade, shared.mat.grassTuft);
-        blade.scale.y = rand(1.0, 1.7);
-        blade.position.set(rand(-0.12, 0.12), 0.2, rand(-0.12, 0.12));
-        blade.rotation.z = rand(-0.3, 0.3);
-        g.add(blade);
-      }
-      return g;
-    }
+    // 綠色的草 (createGrassTuft from skinPack)
     for (let i = 0; i < 40; i++) {
       const a = rand(0, Math.PI * 2);
       const r = rand(4, 14.5);
@@ -2473,17 +1458,10 @@ export default function Forest99Nights3D() {
     }
 
     // 圍住大廳邊邊的柵欄
-    function createFencePost() {
-      const g = new THREE.Group();
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1, 6), woodMat);
-      post.position.y = 0.5;
-      g.add(post);
-      return g;
-    }
+    // createFencePost provided by skinPack
     const FENCE_R = 15.5;
     const FENCE_POSTS = 28;
-    const fenceRailMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
+    const fenceRailMat = new THREE.MeshLambertMaterial({ color: 0xb88d64, map: skins.tex.woodPlank });
     for (let i = 0; i < FENCE_POSTS; i++) {
       const a = (i / FENCE_POSTS) * Math.PI * 2;
       const x = LOBBY_POS.x + Math.cos(a) * FENCE_R;
@@ -2503,25 +1481,9 @@ export default function Forest99Nights3D() {
       scene.add(rail);
     }
 
-    function createLobbyBlockMesh() {
-      const g = new THREE.Group();
-      const base = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 0.08, 2.2),
-        new THREE.MeshLambertMaterial({ color: 0x2f4a5e })
-      );
-      base.position.y = 0.04;
-      g.add(base);
-      const glow = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 0.02, 1.9),
-        new THREE.MeshBasicMaterial({ color: 0x6fd8ff })
-      );
-      glow.position.y = 0.09;
-      g.add(glow);
-      const light = new THREE.PointLight(0x6fd8ff, 0.8, 6, 2);
-      light.position.y = 0.6;
-      g.add(light);
-      return g;
-    }
+    decorateLobby(scene, LOBBY_POS);
+
+    // createLobbyBlockMesh provided by skinPack
     const lobbyBlockMeshes = LOBBY_BLOCKS.map((pos) => {
       const mesh = createLobbyBlockMesh();
       mesh.position.set(pos.x, 0, pos.z);
@@ -2529,47 +1491,12 @@ export default function Forest99Nights3D() {
       return mesh;
     });
 
-    function createCareerShopMesh() {
-      const g = new THREE.Group();
-      const stallMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(2, 1.3, 4), stallMat);
-      roof.position.y = 2.6;
-      roof.rotation.y = Math.PI / 4;
-      g.add(roof);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2, 6), stallMat);
-      post.position.y = 1;
-      g.add(post);
-      const counter = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 0.9, 0.6),
-        new THREE.MeshLambertMaterial({ color: 0x6b4a2f })
-      );
-      counter.position.set(0, 0.45, 0.4);
-      g.add(counter);
-      const coinMat = new THREE.MeshBasicMaterial({ color: 0x6fb0ff });
-      const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 14), coinMat);
-      coin.rotation.x = Math.PI / 2;
-      coin.position.set(0, 1, 0.4);
-      g.add(coin);
-      return g;
-    }
+    // createCareerShopMesh provided by skinPack
     const careerShopMesh = createCareerShopMesh();
     careerShopMesh.position.set(CAREER_SHOP_POS.x, 0, CAREER_SHOP_POS.z);
     scene.add(careerShopMesh);
 
-    /* ----- 大廳的紅色方塊：踏上去按拾取，開啟 PVP 競技場 ----- */
-    function createPvpPadMesh() {
-      const g = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 2.2), new THREE.MeshLambertMaterial({ color: 0x5e2f2f }));
-      base.position.y = 0.04;
-      g.add(base);
-      const glow = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.02, 1.9), new THREE.MeshBasicMaterial({ color: 0xff3a3a }));
-      glow.position.y = 0.09;
-      g.add(glow);
-      const light = new THREE.PointLight(0xff4040, 0.8, 6, 2);
-      light.position.y = 0.6;
-      g.add(light);
-      return g;
-    }
+    /* ----- 大廳的紅色方塊 (createPvpPadMesh from skinPack) ----- */
     const pvpPadMesh = createPvpPadMesh();
     pvpPadMesh.position.set(LOBBY_POS.x - 6, 0, LOBBY_POS.z);
     scene.add(pvpPadMesh);
@@ -2582,7 +1509,11 @@ export default function Forest99Nights3D() {
     /* ----- PVP 大競技場 ----- */
     {
       const R = ARENA_ZONE.radius;
-      const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 3, 64), new THREE.MeshStandardMaterial({ color: 0xcdb98a, roughness: 0.95 }));
+      skins.tex.arenaTile.repeat.set(16, 16);
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(R + 3, 64),
+        new THREE.MeshStandardMaterial({ color: 0xe8d9b2, map: skins.tex.arenaTile, roughness: 0.95 })
+      );
       floor.rotation.x = -Math.PI / 2;
       floor.position.set(ARENA_ZONE.x, -0.02, ARENA_ZONE.z);
       scene.add(floor);
@@ -2592,7 +1523,7 @@ export default function Forest99Nights3D() {
         ring.position.set(ARENA_ZONE.x, 0.01, ARENA_ZONE.z);
         scene.add(ring);
       });
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a8478, roughness: 0.9 });
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xc2bab0, map: skins.tex.stoneBrick, roughness: 0.9 });
       const SEG = 56;
       for (let i = 0; i < SEG; i++) {
         const a = (i / SEG) * Math.PI * 2;
@@ -2603,36 +1534,9 @@ export default function Forest99Nights3D() {
       }
     }
 
-    /* ----- AI 同伴（Bob / Tom / Sam）----- */
-    function createCompanionMesh(color) {
-      const g = new THREE.Group();
-      const bodyMat = new THREE.MeshLambertMaterial({ color });
-      [-0.14, 0.14].forEach((x) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.75, 0.18), bodyMat);
-        leg.position.set(x, 0.375, 0);
-        g.add(leg);
-      });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.8, 0.28), bodyMat);
-      torso.position.set(0, 1.15, 0);
-      g.add(torso);
-      [-0.3, 0.3].forEach((x) => {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.55, 0.15), bodyMat);
-        arm.position.set(x, 1.03, 0);
-        g.add(arm);
-      });
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), bodyMat);
-      head.position.set(0, 1.73, 0);
-      g.add(head);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      [-0.09, 0.09].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), eyeMat);
-        eye.position.set(x, 1.75, 0.19);
-        g.add(eye);
-      });
-      return g;
-    }
-    function spawnCompanion(c) {
-      const mesh = createCompanionMesh(c.color);
+    /* ----- AI 同伴 (createCompanionMesh from skinPack) ----- */
+    function spawnCompanion(c, idx = 0) {
+      const mesh = createCompanionMesh(c, idx);
       const a = rand(0, Math.PI * 2);
       const spawnR = 3 + COMPANIONS.length * 0.15; // 人多的時候站開一點
       mesh.position.set(LOBBY_POS.x + Math.cos(a) * spawnR, 0, LOBBY_POS.z + Math.sin(a) * spawnR);
@@ -2663,7 +1567,7 @@ export default function Forest99Nights3D() {
       });
     }
     function spawnAllCompanions() {
-      COMPANIONS.forEach((c) => spawnCompanion(c));
+      COMPANIONS.forEach((c, idx) => spawnCompanion(c, idx));
     }
     spawnAllCompanions();
 
@@ -2677,105 +1581,7 @@ export default function Forest99Nights3D() {
 
 
     /* ----- Verity：黃色笑臉小夥伴（會跟著玩家、教玩家怎麼玩）與怪物版 ----- */
-    function makeVerityFaceTexture(monster) {
-      // 球體貼圖：整張圖是球面展開，正面（+Z）在左邊 1/4 處，所以把笑臉畫在 (128,128) 附近
-      const c = document.createElement("canvas");
-      c.width = 512;
-      c.height = 256;
-      const g = c.getContext("2d");
-      g.fillStyle = monster ? "#d9a31a" : "#ffe23a";
-      g.fillRect(0, 0, 512, 256);
-      g.save();
-      const k = 1.15;
-      g.translate(128 - 64 * k, 128 - 64 * k);
-      g.scale(k, k);
-      if (!monster) {
-        g.fillStyle = "#1a1a1a";
-        g.beginPath();
-        g.ellipse(40, 50, 10, 17, 0, 0, Math.PI * 2);
-        g.fill();
-        g.beginPath();
-        g.ellipse(88, 50, 10, 17, 0, 0, Math.PI * 2);
-        g.fill();
-        g.lineWidth = 8;
-        g.strokeStyle = "#1a1a1a";
-        g.lineCap = "round";
-        g.beginPath();
-        g.arc(64, 60, 38, 0.15 * Math.PI, 0.85 * Math.PI);
-        g.stroke();
-      } else {
-        g.fillStyle = "#120000";
-        g.beginPath();
-        g.ellipse(40, 48, 14, 22, 0, 0, Math.PI * 2);
-        g.fill();
-        g.beginPath();
-        g.ellipse(88, 48, 14, 22, 0, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = "#ff2a2a";
-        g.fillRect(37, 44, 6, 6);
-        g.fillRect(85, 44, 6, 6);
-        g.fillStyle = "#120000";
-        g.beginPath();
-        g.moveTo(14, 82);
-        g.lineTo(114, 82);
-        g.lineTo(100, 118);
-        g.lineTo(28, 118);
-        g.closePath();
-        g.fill();
-        g.fillStyle = "#ffffff";
-        for (let i = 0; i < 7; i++) {
-          const x = 20 + i * 13;
-          g.beginPath();
-          g.moveTo(x, 82);
-          g.lineTo(x + 8, 82);
-          g.lineTo(x + 4, 99);
-          g.closePath();
-          g.fill();
-        }
-        for (let i = 0; i < 6; i++) {
-          const x = 31 + i * 12;
-          g.beginPath();
-          g.moveTo(x, 118);
-          g.lineTo(x + 8, 118);
-          g.lineTo(x + 4, 104);
-          g.closePath();
-          g.fill();
-        }
-      }
-      g.restore();
-      const tex = new THREE.CanvasTexture(c);
-      tex.anisotropy = 4;
-      return tex;
-    }
-    function createVerityMesh(monster) {
-      // Verity 沒有身體，只有一顆圓圓的黃色笑臉球
-      const g = new THREE.Group();
-      const ball = new THREE.Mesh(
-        new THREE.SphereGeometry(0.5, 32, 24),
-        new THREE.MeshStandardMaterial({
-          map: makeVerityFaceTexture(monster),
-          roughness: 0.55,
-          metalness: 0.02,
-          emissive: monster ? 0x2a1400 : 0x4a3d00,
-        })
-      );
-      ball.position.y = 0.5;
-      g.add(ball);
-      if (monster) {
-        // 怪物版：圓球四周冒出尖刺
-        const spikeMat = new THREE.MeshStandardMaterial({ color: 0x3a2400, roughness: 0.6 });
-        for (let i = 0; i < 10; i++) {
-          const a = (i / 10) * Math.PI * 2;
-          const sp = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.34, 5), spikeMat);
-          sp.position.set(Math.cos(a) * 0.46, 0.5 + 0.2, Math.sin(a) * 0.46);
-          sp.rotation.z = -Math.cos(a) * 0.9;
-          sp.rotation.x = Math.sin(a) * 0.9;
-          g.add(sp);
-        }
-        g.scale.setScalar(1.7);
-      }
-      return g;
-    }
+    // createVerityMesh provided by skinPack
 
     const verityMesh = createVerityMesh(false);
     verityMesh.position.set(LOBBY_POS.x + 1.6, 0, LOBBY_POS.z + 3);
@@ -3229,71 +2035,7 @@ export default function Forest99Nights3D() {
     workbenchMesh.position.set(WORKBENCH_POS.x, 0, WORKBENCH_POS.z);
     scene.add(workbenchMesh);
 
-    /* ----- 雪地教堂與附魔台 ----- */
-    function createChurchMesh() {
-      const g = new THREE.Group();
-      const blueMat = new THREE.MeshLambertMaterial({ color: 0x3a6ea8 });
-      const blackMat = new THREE.MeshLambertMaterial({ color: 0x0a0a0e });
-      const wallMat = new THREE.MeshLambertMaterial({ color: 0xe8eef0 });
-
-      // 主體牆面
-      const walls = new THREE.Mesh(new THREE.BoxGeometry(5, 3.2, 6), wallMat);
-      walls.position.y = 1.6;
-      g.add(walls);
-
-      // 四個角柱：上半藍色、下半黑色
-      [
-        [-2.4, -2.9],
-        [2.4, -2.9],
-        [-2.4, 2.9],
-        [2.4, 2.9],
-      ].forEach(([x, z]) => {
-        const lower = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.0, 0.5), blackMat);
-        lower.position.set(x, 1.0, z);
-        g.add(lower);
-        const upper = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.6, 0.5), blueMat);
-        upper.position.set(x, 2.8, z);
-        g.add(upper);
-      });
-
-      // 屋頂
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 1.8, 4), blueMat);
-      roof.position.y = 4.1;
-      roof.rotation.y = Math.PI / 4;
-      g.add(roof);
-
-      // 紅色地毯
-      const carpet = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 0.04, 4.4),
-        new THREE.MeshLambertMaterial({ color: 0xa8283a })
-      );
-      carpet.position.set(0, 0.06, 0);
-      g.add(carpet);
-
-      return g;
-    }
-    function createEnchantTableMesh() {
-      const g = new THREE.Group();
-      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x2c2f38 });
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.2), stoneMat);
-      base.position.y = 0.25;
-      g.add(base);
-      const bookMat = new THREE.MeshLambertMaterial({ color: 0x6b2fa0 });
-      const book = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.3), bookMat);
-      book.rotation.x = -0.3;
-      g.add(book);
-      const pageMat = new THREE.MeshBasicMaterial({ color: 0xe8d9b8 });
-      const pages = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.26), pageMat);
-      pages.rotation.x = -0.3;
-      g.add(pages);
-      const glow = new THREE.PointLight(0x9b4de0, 1.6, 8, 2);
-      glow.position.set(0, 0.9, 0);
-      g.add(glow);
-      g.userData.book = book;
-      g.userData.pages = pages;
-      g.userData.glow = glow;
-      return g;
-    }
+    /* ----- 雪地教堂與附魔台 (builders from skinPack) ----- */
     const churchMesh = createChurchMesh();
     churchMesh.position.set(CHURCH_POS.x, 0, CHURCH_POS.z);
     scene.add(churchMesh);
@@ -3302,15 +2044,7 @@ export default function Forest99Nights3D() {
     scene.add(enchantTableMesh);
 
     // 紅色寶石散落在教堂附近
-    function createGemMesh() {
-      const g = new THREE.Group();
-      const gem = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.16, 0),
-        new THREE.MeshLambertMaterial({ color: 0xd42a3a })
-      );
-      g.add(gem);
-      return g;
-    }
+    // createGemMesh provided by skinPack
     for (let i = 0; i < 5; i++) {
       const a = rand(0, Math.PI * 2);
       const r = rand(3, 8);
@@ -3321,68 +2055,7 @@ export default function Forest99Nights3D() {
     }
 
     // 生肉外觀：掉落在地上，可以用橘色準心對準後拿起來
-    function createMeatMesh() {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.SphereGeometry(0.2, 8, 6),
-        new THREE.MeshLambertMaterial({ color: 0xc9584a })
-      );
-      body.scale.set(1, 0.68, 0.8);
-      g.add(body);
-      const fat = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 6, 6),
-        new THREE.MeshLambertMaterial({ color: 0xe8b3a4 })
-      );
-      fat.position.set(0.08, 0.08, 0.05);
-      fat.scale.set(1, 0.6, 0.6);
-      g.add(fat);
-      const bone = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.035, 0.035, 0.32, 6),
-        new THREE.MeshLambertMaterial({ color: 0xf3ecd8 })
-      );
-      bone.rotation.z = Math.PI / 2;
-      bone.position.x = -0.24;
-      g.add(bone);
-      return g;
-    }
-    function createRoastedMeatMesh() {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.SphereGeometry(0.2, 8, 6),
-        new THREE.MeshStandardMaterial({ color: 0x8a4a2a, roughness: 0.6, metalness: 0.05 })
-      );
-      body.scale.set(1, 0.68, 0.8);
-      g.add(body);
-      const char = new THREE.MeshBasicMaterial({ color: 0x2a1810 });
-      for (let i = 0; i < 4; i++) {
-        const mark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.02), char);
-        mark.position.set(rand(-0.1, 0.1), 0.05, 0.16);
-        mark.rotation.z = rand(-0.3, 0.3);
-        g.add(mark);
-      }
-      const bone = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.035, 0.035, 0.32, 6),
-        new THREE.MeshLambertMaterial({ color: 0xf3ecd8 })
-      );
-      bone.rotation.z = Math.PI / 2;
-      bone.position.x = -0.24;
-      g.add(bone);
-      return g;
-    }
-    function createRibMesh() {
-      const g = new THREE.Group();
-      const meatMat = new THREE.MeshStandardMaterial({ color: 0xaa4a3a, roughness: 0.6, metalness: 0.05 });
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.26, 0.16), meatMat);
-      g.add(slab);
-      const boneMat = new THREE.MeshLambertMaterial({ color: 0xf3ecd8 });
-      for (let i = 0; i < 4; i++) {
-        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.46, 6), boneMat);
-        rib.rotation.z = Math.PI / 2;
-        rib.position.set(0, 0.17 - i * 0.1, 0.09);
-        g.add(rib);
-      }
-      return g;
-    }
+    // createMeatMesh, createRoastedMeatMesh, createRibMesh provided by skinPack
     function spawnMeatPickup(pos, amount, kind) {
       const mesh = kind === "rib" ? createRibMesh() : createMeatMesh();
       mesh.position.set(pos.x + rand(-0.5, 0.5), 0.35, pos.z + rand(-0.5, 0.5));
@@ -3390,29 +2063,17 @@ export default function Forest99Nights3D() {
       meatPickups.push({ mesh, amount, seed: rand(0, 10), kind: kind || "meat" });
     }
 
-    /* ----- 地獄傳送門 / 地獄維度 ----- */
-    function createPortalMesh(color) {
-      const g = new THREE.Group();
-      const frameMat = new THREE.MeshLambertMaterial({ color: 0x1c1210 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.18, 8, 16), frameMat);
-      g.add(ring);
-      const discMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.15, 20), discMat);
-      g.add(disc);
-      const glow = new THREE.PointLight(color, 1.6, 10, 2);
-      g.add(glow);
-      g.userData.disc = disc;
-      g.position.y = 1.4;
-      return g;
-    }
+    /* ----- 地獄傳送門 / 地獄維度 (createPortalMesh from skinPack) ----- */
     const hellPortalMesh = createPortalMesh(0xff5a1e);
     hellPortalMesh.position.set(HELL_PORTAL_POS.x, 1.4, HELL_PORTAL_POS.z);
     scene.add(hellPortalMesh);
 
     // 地獄維度本體（遠離主地圖的獨立區域，靠傳送門瞬間移動過去）
+    const hellGroundTex = skins.tex.hellTile;
+    hellGroundTex.repeat.set(14, 14);
     const hellGround = new THREE.Mesh(
       new THREE.PlaneGeometry(HELL_ZONE.radius * 2 + 30, HELL_ZONE.radius * 2 + 30),
-      new THREE.MeshLambertMaterial({ color: 0x9a1c1c })
+      new THREE.MeshLambertMaterial({ color: 0xe85a50, map: hellGroundTex })
     );
     hellGround.rotation.x = -Math.PI / 2;
     hellGround.position.set(HELL_ZONE.x, -0.02, HELL_ZONE.z);
@@ -3434,31 +2095,7 @@ export default function Forest99Nights3D() {
     returnPortalMesh.position.set(HELL_RETURN_PORTAL_POS.x, 1.4, HELL_RETURN_PORTAL_POS.z + 3);
     scene.add(returnPortalMesh);
 
-    // 地獄城堡
-    function createHellCastleMesh() {
-      const g = new THREE.Group();
-      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x1c1a1e });
-      const keep = new THREE.Mesh(new THREE.BoxGeometry(7, 5, 7), stoneMat);
-      keep.position.y = 2.5;
-      g.add(keep);
-      [
-        [-3.6, -3.6],
-        [3.6, -3.6],
-        [-3.6, 3.6],
-        [3.6, 3.6],
-      ].forEach(([x, z]) => {
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.1, 6.5, 8), stoneMat);
-        tower.position.set(x, 3.25, z);
-        g.add(tower);
-        const cap = new THREE.Mesh(
-          new THREE.ConeGeometry(1.2, 1.4, 8),
-          new THREE.MeshBasicMaterial({ color: 0xff5a1e })
-        );
-        cap.position.set(x, 7.2, z);
-        g.add(cap);
-      });
-      return g;
-    }
+    // createHellCastleMesh provided by skinPack
     const hellCastleMesh = createHellCastleMesh();
     hellCastleMesh.position.set(HELL_CASTLE_POS.x, 0, HELL_CASTLE_POS.z);
     scene.add(hellCastleMesh);
@@ -3492,120 +2129,7 @@ export default function Forest99Nights3D() {
 
     /* ----- 洞穴（挖礦系統：十字鎬挖開入口，裡面有骷髏、殭屍與寶箱）----- */
     const CAVE_FOG = new THREE.Color(0x18171c);
-    function createSkeletonMesh(withBow) {
-      const g = new THREE.Group();
-      const boneMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.7, metalness: 0.05 });
-      [-0.14, 0.14].forEach((x) => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.85, 6), boneMat);
-        leg.position.set(x, 0.42, 0);
-        g.add(leg);
-      });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.55, 0.22), boneMat);
-      torso.position.y = 1.12;
-      g.add(torso);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 8), boneMat);
-      head.position.y = 1.55;
-      g.add(head);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
-      [-0.07, 0.07].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), eyeMat);
-        eye.position.set(x, 1.56, 0.16);
-        g.add(eye);
-      });
-      [-0.28, 0.28].forEach((x) => {
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 6), boneMat);
-        arm.position.set(x, 1.05, 0);
-        arm.rotation.z = x < 0 ? 0.3 : -0.3;
-        g.add(arm);
-      });
-      if (withBow) {
-        const bowMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.6, metalness: 0.1 });
-        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 6, 10, Math.PI * 1.4), bowMat);
-        bow.position.set(0.36, 1.05, 0.12);
-        bow.rotation.y = Math.PI / 2;
-        g.add(bow);
-      } else {
-        const handle = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.03, 0.03, 0.3, 5),
-          new THREE.MeshStandardMaterial({ color: 0x4a3324, roughness: 0.7 })
-        );
-        handle.position.set(0.4, 1.05, 0.1);
-        handle.rotation.z = 0.5;
-        g.add(handle);
-        const blade = new THREE.Mesh(
-          new THREE.BoxGeometry(0.08, 0.5, 0.03),
-          new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.25, metalness: 0.8 })
-        );
-        blade.position.set(0.58, 1.3, 0.1);
-        blade.rotation.z = 0.5;
-        g.add(blade);
-      }
-      return g;
-    }
-    function createZombieMesh() {
-      const g = new THREE.Group();
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0x5c7a4f, roughness: 0.9, metalness: 0 });
-      const clothMat = new THREE.MeshStandardMaterial({ color: 0x3a4a5c, roughness: 0.9, metalness: 0 });
-      [-0.15, 0.15].forEach((x) => {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.85, 0.24), clothMat);
-        leg.position.set(x, 0.42, 0);
-        g.add(leg);
-      });
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), clothMat);
-      torso.position.y = 1.15;
-      g.add(torso);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), skinMat);
-      head.position.y = 1.62;
-      g.add(head);
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xd8e030 });
-      [-0.08, 0.08].forEach((x) => {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat);
-        eye.position.set(x, 1.63, 0.17);
-        g.add(eye);
-      });
-      [-0.32, 0.32].forEach((x) => {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.18), skinMat);
-        arm.position.set(x, 1.15, 0.24);
-        arm.rotation.x = -0.9;
-        g.add(arm);
-      });
-      return g;
-    }
-    function createCaveEntranceMesh() {
-      const g = new THREE.Group();
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b6660, roughness: 0.95, metalness: 0 });
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(1, 1.8), 0), rockMat);
-        rock.position.set(Math.cos(a) * 2.6, rand(0.6, 1.4), Math.sin(a) * 2.6);
-        g.add(rock);
-      }
-      const hole = new THREE.Mesh(
-        new THREE.CircleGeometry(1.1, 16),
-        new THREE.MeshBasicMaterial({ color: 0x050505 })
-      );
-      hole.position.set(0, 1.1, -1.4);
-      g.add(hole);
-      return g;
-    }
-    function createChestMesh() {
-      const g = new THREE.Group();
-      const woodMat = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.7, metalness: 0.05 });
-      const metalMat = new THREE.MeshStandardMaterial({ color: 0xc9a04a, roughness: 0.3, metalness: 0.7 });
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.55), woodMat);
-      base.position.y = 0.28;
-      g.add(base);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.22, 0.6), woodMat);
-      lid.position.y = 0.62;
-      g.add(lid);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.08, 0.58), metalMat);
-      band.position.y = 0.5;
-      g.add(band);
-      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.08), metalMat);
-      lock.position.set(0, 0.42, 0.3);
-      g.add(lock);
-      return g;
-    }
+    // createSkeletonMesh, createZombieMesh, createCaveEntranceMesh, createChestMesh provided by skinPack
 
     const caveEntranceMesh = createCaveEntranceMesh();
     caveEntranceMesh.position.set(CAVE_POS.x, 0, CAVE_POS.z);
@@ -3633,9 +2157,11 @@ export default function Forest99Nights3D() {
     caveBeaconLight.visible = false;
     scene.add(caveBeaconLight);
 
+    const caveGroundTex = skins.tex.caveTile;
+    caveGroundTex.repeat.set(12, 12);
     const caveGround = new THREE.Mesh(
       new THREE.PlaneGeometry(CAVE_ZONE.radius * 2 + 20, CAVE_ZONE.radius * 2 + 20),
-      new THREE.MeshStandardMaterial({ color: 0x2b2a30, roughness: 1 })
+      new THREE.MeshStandardMaterial({ color: 0x9aa2b8, map: caveGroundTex, roughness: 0.92 })
     );
     caveGround.rotation.x = -Math.PI / 2;
     caveGround.position.set(CAVE_ZONE.x, -0.02, CAVE_ZONE.z);
@@ -3701,55 +2227,12 @@ export default function Forest99Nights3D() {
     }
 
 
-    function createColosseumMesh() {
-      const g = new THREE.Group();
-      const stoneMat = new THREE.MeshLambertMaterial({ color: 0xd8c49a });
-      const wall = new THREE.Mesh(
-        new THREE.CylinderGeometry(9, 9.6, 3.2, 20, 1, true),
-        stoneMat
-      );
-      wall.position.y = 1.6;
-      g.add(wall);
-      const rimMat = new THREE.MeshLambertMaterial({ color: 0xb89a68 });
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(9, 0.3, 6, 20), rimMat);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = 3.2;
-      g.add(rim);
-      return g;
-    }
+    // createColosseumMesh provided by skinPack
     const colosseumMesh = createColosseumMesh();
     colosseumMesh.position.set(COLOSSEUM_POS.x, 0, COLOSSEUM_POS.z);
     scene.add(colosseumMesh);
 
-    function createMammothMesh() {
-      const g = new THREE.Group();
-      const furMat = new THREE.MeshLambertMaterial({ color: 0x6b5438 });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 3.2), furMat);
-      body.position.y = 1.5;
-      g.add(body);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 1.2), furMat);
-      head.position.set(0, 1.9, 1.9);
-      g.add(head);
-      const tuskMat = new THREE.MeshLambertMaterial({ color: 0xe8ddc8 });
-      [-0.35, 0.35].forEach((x) => {
-        const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.9, 6), tuskMat);
-        tusk.position.set(x, 1.4, 2.5);
-        tusk.rotation.x = Math.PI / 2.2;
-        g.add(tusk);
-      });
-      const legMat = furMat;
-      [
-        [-0.8, 1.1],
-        [0.8, 1.1],
-        [-0.8, -1.1],
-        [0.8, -1.1],
-      ].forEach(([x, z]) => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.6, 6), legMat);
-        leg.position.set(x, 0.8, z);
-        g.add(leg);
-      });
-      return g;
-    }
+    // createMammothMesh provided by skinPack
     let mammothCooldown = 0;
     function spawnMammoth() {
       // 可以無限召喚：場上已經有長毛象也能繼續叫，也沒有冷卻時間
@@ -3770,86 +2253,7 @@ export default function Forest99Nights3D() {
     }
     spawnMammothRef.current = spawnMammoth;
 
-    /* ----- 藍圖建築 ----- */
-    function createWallMesh() {
-      const g = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, 0.22), mat);
-      plank.position.y = 0.75;
-      g.add(plank);
-      const beamMat = new THREE.MeshLambertMaterial({ color: 0x4a3524 });
-      const beam1 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 0.26), beamMat);
-      beam1.position.set(0, 0.3, 0);
-      g.add(beam1);
-      const beam2 = beam1.clone();
-      beam2.position.y = 1.2;
-      g.add(beam2);
-      return g;
-    }
-    function createSpikeMesh() {
-      const g = new THREE.Group();
-      const base = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 0.08, 1.1),
-        new THREE.MeshLambertMaterial({ color: 0x4a3524 })
-      );
-      base.position.y = 0.04;
-      g.add(base);
-      const spikeMat = new THREE.MeshLambertMaterial({ color: 0x9aa1a6 });
-      for (let i = 0; i < 5; i++) {
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.5, 5), spikeMat);
-        spike.position.set(rand(-0.4, 0.4), 0.28, rand(-0.4, 0.4));
-        g.add(spike);
-      }
-      return g;
-    }
-    function createTowerMesh() {
-      const g = new THREE.Group();
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0x5c4230 });
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.4, 6), woodMat);
-      post.position.y = 1.2;
-      g.add(post);
-      const platform = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.9), woodMat);
-      platform.position.y = 2.35;
-      g.add(platform);
-      const bowMat = new THREE.MeshLambertMaterial({ color: 0x8a8f94 });
-      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.7, 5), bowMat);
-      bow.rotation.z = Math.PI / 2;
-      bow.position.y = 2.55;
-      g.add(bow);
-      return g;
-    }
-    function createCauldronMesh() {
-      const g = new THREE.Group();
-      const legMat = new THREE.MeshLambertMaterial({ color: 0x2b2b2b });
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 5), legMat);
-        leg.position.set(Math.cos(a) * 0.35, 0.2, Math.sin(a) * 0.35);
-        leg.rotation.z = Math.cos(a) * 0.3;
-        leg.rotation.x = Math.sin(a) * -0.3;
-        g.add(leg);
-      }
-      const pot = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), new THREE.MeshLambertMaterial({ color: 0x1c1c1c }));
-      pot.scale.set(1, 0.75, 1);
-      pot.position.y = 0.62;
-      g.add(pot);
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(0.55, 0.05, 6, 12),
-        new THREE.MeshLambertMaterial({ color: 0x3a3a3a })
-      );
-      rim.rotation.x = Math.PI / 2;
-      rim.position.y = 0.92;
-      g.add(rim);
-      const liquid = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.42, 0.42, 0.06, 12),
-        new THREE.MeshLambertMaterial({ color: 0x5a8bd6, transparent: true, opacity: 0.85 })
-      );
-      liquid.name = "liquid";
-      liquid.position.y = 0.8;
-      liquid.visible = false;
-      g.add(liquid);
-      return g;
-    }
+    /* ----- 藍圖建築 (builders from skinPack) ----- */
 
     function makeGhostFromMesh(realMesh) {
       const ghost = realMesh.clone(true);
@@ -3865,8 +2269,8 @@ export default function Forest99Nights3D() {
       spike: createSpikeMesh,
       tower: createTowerMesh,
       cauldron: createCauldronMesh,
-      totem: createTotemMesh,
-      beacon: createBeaconMesh,
+      totem: () => createTotemMesh(skins),
+      beacon: () => createBeaconMesh(skins),
     };
     let ghostMesh = null;
     let placing = null; // { type, cost }
@@ -7175,6 +5579,18 @@ export default function Forest99Nights3D() {
         });
       }
 
+      const atmHell = Math.hypot(rig.position.x - HELL_ZONE.x, rig.position.z - HELL_ZONE.z) < HELL_ZONE.radius + 25;
+      const atmCave = Math.hypot(rig.position.x - CAVE_ZONE.x, rig.position.z - CAVE_ZONE.z) < CAVE_ZONE.radius + 25;
+      const atmBiome = world.inLobby ? "" : biomeOf(rig.position.x, rig.position.z);
+      atmosphere.update(rig.position, dt, {
+        inLobby: world.inLobby,
+        phase: world.phase,
+        bloodMoon: world.bloodMoon,
+        inHell: atmHell,
+        inCave: atmCave,
+        biome: atmBiome,
+      });
+
       renderer.render(scene, camera);
     }
     raf = requestAnimationFrame(tick);
@@ -7241,6 +5657,7 @@ export default function Forest99Nights3D() {
       audioSys.dispose();
       disposeMesh(scene);
       shared.disposeAll();
+      skins.disposeAll();
       renderer.dispose();
       if (mount.contains(renderer.domElement)) mount.removeChild(renderer.domElement);
     };

@@ -1,4 +1,4 @@
-export const GAME_VERSION = "v98";
+export const GAME_VERSION = "v99";
 export const TOTAL_NIGHTS = 99;
 export const DAY_SECONDS = 55;
 export const NIGHT_SECONDS = 35;

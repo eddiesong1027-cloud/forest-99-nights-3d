@@ -1,13 +1,13 @@
 {
   "name": "forest-99-nights-3d",
   "private": true,
-  "version": "0.98.0",
+  "version": "0.99.0",
   "type": "module",
   "scripts": {
     "start": "node scripts/dev-server.mjs",
     "check": "node scripts/check-all.mjs",
     "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "vite build",
+    "build": "node scripts/build.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 5173"
   },
   "dependencies": {
