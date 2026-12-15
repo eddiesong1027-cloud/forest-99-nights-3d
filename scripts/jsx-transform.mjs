@@ -3,8 +3,15 @@ import fs from "node:fs";
 
 const require = createRequire(import.meta.url);
 export const BABEL_ROOT = "/opt/nvm/versions/node/v22.23.5/lib/node_modules/jest/node_modules/@babel";
-export const babel = require(`${BABEL_ROOT}/core`);
-const syntaxJsx = require(`${BABEL_ROOT}/plugin-syntax-jsx`);
+function loadBabelPkg(pkgName, fallbackSubpath) {
+  try {
+    return require(pkgName);
+  } catch {
+    return require(`${BABEL_ROOT}/${fallbackSubpath}`);
+  }
+}
+export const babel = loadBabelPkg("@babel/core", "core");
+const syntaxJsx = loadBabelPkg("@babel/plugin-syntax-jsx", "plugin-syntax-jsx");
 
 /**
  * Cleanly trims JSXText following Babel's official React JSX whitespace rules.

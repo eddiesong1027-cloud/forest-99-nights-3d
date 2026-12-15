@@ -24,6 +24,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install build-time JSX parser
+        run: npm install --no-save @babel/core @babel/plugin-syntax-jsx
       - name: Build self-contained static dist/index.html
         run: node scripts/build.mjs
       - name: Upload artifact

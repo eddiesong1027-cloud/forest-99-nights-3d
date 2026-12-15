@@ -2,14 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import vm from "node:vm";
-import { createRequire } from "node:module";
-import { transformJSX } from "./jsx-transform.mjs";
+import { babel, transformJSX } from "./jsx-transform.mjs";
 import { buildBundle } from "./bundler.mjs";
 import { computeNormalMatrix3, RepeatWrapping, TorusGeometry } from "../src/vendor/mini-three.js";
 import { Matrix4, Vector3, Euler, Quaternion } from "../src/vendor/three-math.js";
-
-const require = createRequire(import.meta.url);
-const babel = require("/opt/nvm/versions/node/v22.23.5/lib/node_modules/jest/node_modules/@babel/core");
 
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, "src");
