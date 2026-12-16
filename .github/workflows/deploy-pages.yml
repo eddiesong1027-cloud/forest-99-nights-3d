@@ -2,7 +2,7 @@ name: Deploy Forest 99 Nights 3D to GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "v99-release"]
   workflow_dispatch:
 
 permissions:
