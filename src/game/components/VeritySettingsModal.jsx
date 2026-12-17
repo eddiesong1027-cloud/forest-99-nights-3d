@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { saveVerityConfig } from "../storage.js";
-import { detectGeminiBackendStatus } from "../verityAI.js";
+import { checkBrowserBuiltInGeminiReady, detectGeminiBackendStatus } from "../verityAI.js";
 
 export default function VeritySettingsModal({ config, onSave, onClose, L }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -9,8 +9,25 @@ export default function VeritySettingsModal({ config, onSave, onClose, L }) {
   const [proxyUrl, setProxyUrl] = useState(config.proxyUrl || "");
   const [model, setModel] = useState(config.model || "gemini-2.5-flash");
   const [baseUrl, setBaseUrl] = useState(config.baseUrl || "https://api.openai.com/v1");
+  const [builtInReady, setBuiltInReady] = useState(false);
 
-  const backendStatus = detectGeminiBackendStatus(config);
+  const syncStatus = detectGeminiBackendStatus(config);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (syncStatus === "fallback") {
+      checkBrowserBuiltInGeminiReady().then((ready) => {
+        if (!cancelled) setBuiltInReady(ready);
+      });
+    } else {
+      setBuiltInReady(false);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [syncStatus]);
+
+  const backendStatus = syncStatus !== "fallback" ? syncStatus : builtInReady ? "builtin" : "fallback";
 
   const selectMode = (nextProvider) => {
     const nextModel =
@@ -57,8 +74,8 @@ export default function VeritySettingsModal({ config, onSave, onClose, L }) {
         : backendStatus === "builtin"
           ? L("✅ 偵測到瀏覽器內建 Gemini Nano，點擊即可免 Key 體驗！", "✅ Browser built-in Gemini Nano detected!")
           : L(
-              "💡 點一下即可直接切換，不用輸入任何內容；未設定雲端代理／個人 Key 時會自動以智慧大腦回覆。",
-              "💡 One click to switch without typing; falls back seamlessly to Local Brain when no proxy/key is set."
+              "⚠️ 目前尚未綁定雲端代理網址或個人 API Key；切換到 Gemini 模式後若無可用後端，會先以離線大腦回覆（點下方「⚙️ 進階設定」即可貼上免費 Proxy 網址或個人 Key）。",
+              "⚠️ No cloud proxy URL or personal API key is linked yet; Gemini mode will fall back to Local Brain until one is added in Advanced Settings below."
             );
 
   return (

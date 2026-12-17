@@ -339,7 +339,7 @@ export default function Forest99Nights3D() {
     setVerityThinking(true);
     const history = verityHistoryRef.current;
     let reply = await askVerityAI(text, hud, history, verityConfig);
-    if (!reply) reply = getVerityLocalReply(text, hud);
+    if (!reply) reply = getVerityLocalReply(text, hud, verityConfig);
     history.push({ role: "user", content: text }, { role: "assistant", content: reply });
     while (history.length > 8) history.shift();
     setVerityThinking(false);

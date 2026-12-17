@@ -238,7 +238,7 @@ function buildLiveAdvice(hud) {
   return `目前是第 ${hud.night} 夜的${hud.phase === "day" ? "白天" : "黑夜"}，狀態很棒！可以去西南方「神秘水晶林」逛逛，或收集石頭到工作台做冰霜法杖與雷電戰斧喔！`;
 }
 
-export function getVerityLocalReply(text, hud) {
+export function getVerityLocalReply(text, hud, cfg) {
   const math = tryMath(text);
   if (math !== null) return `算出來囉！答案是 ${math} 喔～`;
 
@@ -260,7 +260,16 @@ export function getVerityLocalReply(text, hud) {
     return "別怕別怕，我一直都在你旁邊！去蓋一座治療圖騰和營火燈塔，整個營地就會亮晶晶又安全喔！";
   }
 
-  return "這個問題我的本地小腦袋不太確定耶……你可以點上方「✨ Google Gemini API」按鈕一鍵切換到 Gemini 模式，或者問我「現在要做什麼」、武器攻略、新 Boss 或數學題喔！";
+  const activeCfg = cfg || loadVerityConfig();
+  if (activeCfg && activeCfg.provider === "gemini") {
+    const hasBackend = Boolean(getEffectiveGeminiProxyUrl(activeCfg) || (activeCfg.apiKey && activeCfg.apiKey.trim()));
+    if (hasBackend) {
+      return "剛剛連線 Gemini API 失敗了（請確認 Proxy 網址、API Key 是否正確或稍後再試），你也可以先問我遊戲攻略、現在要做什麼或數學題喔！";
+    }
+    return "這個問題本地大腦不太確定耶！你已開啟 Gemini 模式，但公開網頁尚未綁定雲端代理網址或個人 Gemini API Key，點聊天室右上角 ⚙️ →「進階設定」貼上後就能連上真正的 Gemini 囉！";
+  }
+
+  return "這個問題我的本地小腦袋不太確定耶……你可以點上方「✨ Google Gemini API」按鈕切換模式，或問我「現在要做什麼」、武器攻略、新 Boss 或數學題喔！";
 }
 
 function buildVeritySystemPrompt(hud) {
@@ -335,13 +344,27 @@ export function getEffectiveGeminiProxyUrl(cfg = {}) {
 export function detectGeminiBackendStatus(cfg = {}) {
   if (getEffectiveGeminiProxyUrl(cfg)) return "proxy";
   if (cfg.apiKey && cfg.apiKey.trim()) return "key";
-  if (
-    typeof globalThis !== "undefined" &&
-    (globalThis.LanguageModel || (globalThis.ai && globalThis.ai.languageModel))
-  ) {
-    return "builtin";
-  }
   return "fallback";
+}
+
+export async function checkBrowserBuiltInGeminiReady() {
+  const api =
+    typeof globalThis !== "undefined" &&
+    (globalThis.LanguageModel || (globalThis.ai && globalThis.ai.languageModel));
+  if (!api || typeof api.create !== "function") return false;
+  try {
+    if (typeof api.availability === "function") {
+      const avail = await api.availability();
+      return avail === "available" || avail === "readily";
+    }
+    if (typeof api.capabilities === "function") {
+      const cap = await api.capabilities();
+      return Boolean(cap && (cap.available === "readily" || cap.available === "available"));
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 async function callGeminiProxyAPI(proxyUrl, cfg, system, history, text, signal) {
@@ -376,13 +399,8 @@ async function callBrowserBuiltInGemini(system, history, text) {
 
   let session = null;
   try {
-    if (typeof api.availability === "function") {
-      const avail = await api.availability();
-      if (avail === "unavailable" || avail === "no") return null;
-    } else if (typeof api.capabilities === "function") {
-      const cap = await api.capabilities();
-      if (!cap || cap.available === "no") return null;
-    }
+    const ready = await checkBrowserBuiltInGeminiReady();
+    if (!ready) return null;
     session = await api.create({ systemPrompt: system });
     const recent = history
       .slice(-6)
