@@ -1,5 +1,5 @@
 import { COMPANIONS } from "./constants.js";
-import { loadVerityConfig } from "./storage.js";
+import { loadVerityConfig, DEFAULT_GEMINI_PROXY_URL } from "./storage.js";
 
 const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -137,7 +137,7 @@ export const VERITY_LOBBY_TIPS = [
   "嗨！我是 Verity！走到前面發光的方塊上按 E，倒數 10 秒就會傳送到森林喔！",
   "出發前可以去職業店看看，現在多了「法師」和「工程師」兩個新職業喔！",
   "大廳那個紅色的方塊是 PVP 競技場！踏上去按拾取，所有人會穿上鑽石裝、拿到全部武器對打，打贏全部 NPC 有 10 枚藍色金幣！",
-  "你可以打開聊天室按「🤖 AI 設定」幫我接上 Gemini 或其他 AI，也可以直接問我攻略跟數學題！",
+  "你可以打開聊天室點一下「✨ Google Gemini API」按鈕一鍵切換，也可以直接問我攻略跟數學題！",
 ];
 
 export const VERITY_FOREST_TIPS = [
@@ -154,7 +154,7 @@ export const VERITY_FOREST_TIPS = [
   "你可以按 G 把我放在地上，要帶著我的時候，走到我旁邊按 E 把我撿起來～",
 ];
 
-export const VERITY_GUIDE = `遊戲名稱：森林99夜（v98）。目標：活過99個夜晚。白天約55秒、夜晚約35秒。
+export const VERITY_GUIDE = `遊戲名稱：森林99夜（v99）。目標：活過99個夜晚。白天約55秒、夜晚約35秒。
 【操作】電腦：WASD移動、Shift衝刺(耗食物)、空白鍵跳、C蹲下、E互動/撿東西/採集、Q或數字鍵1~9換武器、V切換第三人稱、快速點擊或F=攻擊、G=放下或撿起Verity、Esc關閉介面。手機：左下搖桿移動，右下按鈕操作。
 【開始】先在大廳走到發光方塊上按E，倒數10秒後傳送到森林。大廳職業店可用藍色金幣換職業：刺客(加速30%)、醫療師(最大體力130)、戰士(攻擊+30%)、外星人(送高能手槍)、法師(送冰霜法杖+心神緩慢回復+法術強化)、工程師(建築柴薪減半+箭塔陷阱傷害+50%)。每撐過3夜得1枚藍金幣。
 【資源】柴薪、食物(莓果叢)、石頭(十字鎬挖)。入夜扣6柴薪和3食物。
@@ -164,7 +164,7 @@ export const VERITY_GUIDE = `遊戲名稱：森林99夜（v98）。目標：活�
 【商人】白天才出現。賣優質斧頭35柴、北極熊頭套28柴、北極熊手套24柴、釣魚竿5柴、大鍋7柴、重錘9柴、翹翅9柴、吸血鐮刀32柴(每次命中回4血)、水晶皇冠30柴(減傷18%+持續回心神)。
 【Boss與怪物】每3夜是血月(邪教王+怪物版Verity)；每5夜會出現新Boss「冰霜巨像(Frost Titan)」，有頂部Boss血條，擊敗掉落3顆紅寶石、1枚藍金幣並獲得冰霜戰甲或冰霜法杖！
 【PVP】大廳紅色方塊開啟PVP，全員鑽石裝+全武器(含冰霜法杖/雷電戰斧/吸血鐮刀)+翹翅，打贏全部NPC得10枚藍金幣。
-【Verity】我是黃色笑臉小夥伴，按G放下、按E撿起，點聊天室「AI設定」可串接Gemini或OpenAI相容API。`;
+【Verity】我是黃色笑臉小夥伴，按G放下、按E撿起，點聊天室「✨ Google Gemini API」按鈕可一鍵切換Gemini模式。`;
 
 const VERITY_FAQ = [
   [/怎麼玩|怎么玩|玩法|新手|教我|how to play/i, "目標是活過 99 個夜晚！白天撿柴薪、採食物、找武器；天黑前去營火加柴薪；晚上用武器打怪。每 3 夜有血月和怪物版 Verity，每 5 夜還有冰霜巨像 Boss 喔！"],
@@ -203,7 +203,7 @@ const VERITY_FAQ = [
   [/存檔|繼續|進度/i, "遊戲每 20 秒自動存檔在瀏覽器裡，下次按「繼續上次的進度」就能接著玩！"],
   [/死亡|死掉|倒下|隱身|觀看/i, "倒下後可選退出到大廳，或進入隱身觀看模式飛在空中看隊友繼續冒險。"],
   [/放下|撿起|拿起|G鍵|按G/i, "按 G 把我放在地上，走到我旁邊按 E 就能把我撿起來！"],
-  [/ai|gemini|api|設定|怎麼變聰明/i, "點聊天室上面的「🤖 AI 設定」，填入 Gemini 或 OpenAI 相容的 API Key，我就會解鎖完全自由對話喔！沒填 Key 我也會用升級版智慧大腦陪你玩！"],
+  [/ai|gemini|api|設定|怎麼變聰明/i, "點聊天室上面的「✨ Google Gemini API」按鈕免輸入就能一鍵切換到 Gemini！有接雲端免費代理或支援瀏覽器內建 Gemini 時會自動連線，否則也會用智慧大腦陪你玩！"],
   [/笑話|講個笑話|joke/i, "有一天狼王跑來營火旁邊，結果踩到尖刺陷阱大喊：「誰把樂高丟在森林裡啦！」哈哈！"],
   [/你是誰|你叫|你是什麼|who are you/i, "我是 Verity，黃色笑臉小夥伴！我會跟著你、給你即時生存建議、算數學，也能接上 AI 跟你聊任何話題！"],
 ];
@@ -260,7 +260,7 @@ export function getVerityLocalReply(text, hud) {
     return "別怕別怕，我一直都在你旁邊！去蓋一座治療圖騰和營火燈塔，整個營地就會亮晶晶又安全喔！";
   }
 
-  return "這個問題我的本地小腦袋不太確定耶……你可以點上方「🤖 AI 設定」幫我接上 Gemini API 解鎖自由對話，或者問我「現在要做什麼」、武器攻略、新 Boss 或數學題喔！";
+  return "這個問題我的本地小腦袋不太確定耶……你可以點上方「✨ Google Gemini API」按鈕一鍵切換到 Gemini 模式，或者問我「現在要做什麼」、武器攻略、新 Boss 或數學題喔！";
 }
 
 function buildVeritySystemPrompt(hud) {
@@ -327,6 +327,81 @@ async function callOpenAICompatibleAPI(cfg, system, history, text, signal) {
   return out || null;
 }
 
+export function getEffectiveGeminiProxyUrl(cfg = {}) {
+  const winProxy = typeof window !== "undefined" && window.__VERITY_GEMINI_PROXY__ ? String(window.__VERITY_GEMINI_PROXY__) : "";
+  return (cfg.proxyUrl || winProxy || DEFAULT_GEMINI_PROXY_URL || "").trim();
+}
+
+export function detectGeminiBackendStatus(cfg = {}) {
+  if (getEffectiveGeminiProxyUrl(cfg)) return "proxy";
+  if (cfg.apiKey && cfg.apiKey.trim()) return "key";
+  if (
+    typeof globalThis !== "undefined" &&
+    (globalThis.LanguageModel || (globalThis.ai && globalThis.ai.languageModel))
+  ) {
+    return "builtin";
+  }
+  return "fallback";
+}
+
+async function callGeminiProxyAPI(proxyUrl, cfg, system, history, text, signal) {
+  const url = proxyUrl.replace(/\/+$/, "");
+  const model = (cfg.model || "gemini-2.5-flash").trim();
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify({
+      model,
+      system,
+      history: history.slice(-8),
+      text,
+    }),
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (typeof data?.reply === "string" && data.reply.trim()) {
+    return data.reply.trim();
+  }
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const out = parts.map((p) => p.text || "").join("").trim();
+  return out || null;
+}
+
+async function callBrowserBuiltInGemini(system, history, text) {
+  const api =
+    typeof globalThis !== "undefined" &&
+    (globalThis.LanguageModel || (globalThis.ai && globalThis.ai.languageModel));
+  if (!api || typeof api.create !== "function") return null;
+
+  let session = null;
+  try {
+    if (typeof api.availability === "function") {
+      const avail = await api.availability();
+      if (avail === "unavailable" || avail === "no") return null;
+    } else if (typeof api.capabilities === "function") {
+      const cap = await api.capabilities();
+      if (!cap || cap.available === "no") return null;
+    }
+    session = await api.create({ systemPrompt: system });
+    const recent = history
+      .slice(-6)
+      .map((m) => `${m.role === "assistant" ? "Verity" : "玩家"}: ${m.content}`)
+      .join("\n");
+    const promptText = recent ? `${recent}\n玩家: ${text}` : text;
+    const out = await session.prompt(promptText);
+    return typeof out === "string" && out.trim() ? out.trim() : null;
+  } catch {
+    return null;
+  } finally {
+    try {
+      if (session && typeof session.destroy === "function") session.destroy();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 export async function askVerityAI(text, hud, history, overrideConfig) {
   const cfg = overrideConfig || loadVerityConfig();
   const system = buildVeritySystemPrompt(hud);
@@ -334,8 +409,19 @@ export async function askVerityAI(text, hud, history, overrideConfig) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 14000);
   try {
-    if (cfg.provider === "gemini" && cfg.apiKey && cfg.apiKey.trim()) {
-      return await callGeminiAPI(cfg, system, history, text, ctrl.signal);
+    if (cfg.provider === "gemini") {
+      const proxyUrl = getEffectiveGeminiProxyUrl(cfg);
+      if (proxyUrl) {
+        const proxyReply = await callGeminiProxyAPI(proxyUrl, cfg, system, history, text, ctrl.signal);
+        if (proxyReply) return proxyReply;
+      }
+      if (cfg.apiKey && cfg.apiKey.trim()) {
+        const directReply = await callGeminiAPI(cfg, system, history, text, ctrl.signal);
+        if (directReply) return directReply;
+      }
+      const builtInReply = await callBrowserBuiltInGemini(system, history, text);
+      if (builtInReply) return builtInReply;
+      return null;
     }
     if (cfg.provider === "openai" && cfg.apiKey && cfg.apiKey.trim()) {
       return await callOpenAICompatibleAPI(cfg, system, history, text, ctrl.signal);

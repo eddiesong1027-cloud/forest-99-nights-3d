@@ -50,9 +50,13 @@ export async function storageDelete(key) {
   }
 }
 
+// 若已部署免費 Cloudflare Worker 代理（見 cloudflare-worker/README.md），將網址貼在這裡即可讓所有玩家免填 Key 直接用 Gemini：
+export const DEFAULT_GEMINI_PROXY_URL = "";
+
 export const DEFAULT_VERITY_CONFIG = {
   provider: "local", // "local" | "gemini" | "openai"
   apiKey: "",
+  proxyUrl: "",
   model: "gemini-2.5-flash",
   baseUrl: "https://api.openai.com/v1",
 };

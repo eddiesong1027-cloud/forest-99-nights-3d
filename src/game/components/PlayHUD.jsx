@@ -14,6 +14,7 @@ import {
   GEM_ARMOR_COST,
   BIOME_LABELS,
 } from "../constants.js";
+import { saveVerityConfig } from "../storage.js";
 import Styles from "../styles.jsx";
 import StatBar from "./StatBar.jsx";
 import VeritySettingsModal from "./VeritySettingsModal.jsx";
@@ -726,8 +727,30 @@ export default function PlayHUD({
             <div className="chat-title">
               <span>{L("聊天室", "Chat")}</span>
               <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <button className="chat-ai-btn" onClick={() => setAiSettingsOpen(true)}>
-                  🤖 {verityConfig.provider === "local" ? L("AI 設定", "AI Setup") : verityConfig.provider.toUpperCase()}
+                <button
+                  className={`chat-ai-btn ${verityConfig.provider === "gemini" ? "active" : ""}`}
+                  title={L("不用輸入任何東西，點一下直接切換 Google Gemini API", "One-click switch to Google Gemini API")}
+                  onClick={() => {
+                    const nextProvider = verityConfig.provider === "gemini" ? "local" : "gemini";
+                    const nextModel =
+                      nextProvider === "gemini" && (!verityConfig.model || verityConfig.model.startsWith("gpt"))
+                        ? "gemini-2.5-flash"
+                        : verityConfig.model || "gemini-2.5-flash";
+                    const nextCfg = { ...verityConfig, provider: nextProvider, model: nextModel };
+                    saveVerityConfig(nextCfg);
+                    setVerityConfig(nextCfg);
+                  }}
+                >
+                  {verityConfig.provider === "gemini"
+                    ? L("✨ Gemini API (ON)", "✨ Gemini API (ON)")
+                    : L("✨ Google Gemini API", "✨ Google Gemini API")}
+                </button>
+                <button
+                  className="chat-gear-btn"
+                  title={L("Verity AI 模式與進階設定", "Verity AI Mode & Settings")}
+                  onClick={() => setAiSettingsOpen(true)}
+                >
+                  ⚙️
                 </button>
                 <button className="chat-close" onClick={() => setChatOpen(false)}>
                   ✕

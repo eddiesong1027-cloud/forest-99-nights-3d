@@ -238,7 +238,7 @@ export default function Forest99Nights3D() {
   };
   const [chatLog, setChatLog] = useState([
     { sender: "Bob", text: "嗨！準備好要去森林了嗎？", id: Math.random() },
-    { sender: "Verity", text: "嗨！我是 Verity！按下面的「問 Verity」就能問我攻略，點上方「🤖 AI 設定」還能幫我接上 Gemini AI 喔！", id: Math.random() },
+    { sender: "Verity", text: "嗨！我是 Verity！按下面的「問 Verity」就能問我攻略，點上方「✨ Google Gemini API」即可一鍵切換 Gemini 模式！", id: Math.random() },
   ]);
   const [verityMode, setVerityMode] = useState(false);
   const [verityThinking, setVerityThinking] = useState(false);
